@@ -109,3 +109,10 @@ test("v2: a missing transaction is shown and the other rows still appear", async
   expect(screen.getByText("Receipt 1, messages 1-1: match")).toBeInTheDocument();
   expect(screen.getByText("Receipt 3, messages 1-5: match")).toBeInTheDocument();
 });
+test("v2: a matching but non-hybrid receipt carries the warning", async () => {
+  const chain = await chainFor(six);
+  chain[hashes[0]].tx_response.events = [];
+  await verifyV2(six, async (h) => chain[h]);
+  await screen.findByText("Receipt 1, messages 1-1: match");
+  expect(screen.getByText("Not post-quantum: this receipt was not hybrid-signed")).toBeInTheDocument();
+});

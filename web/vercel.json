@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/chat.ts": { "maxDuration": 60 }
+  },
+  "rewrites": [
+    { "source": "/lcd/:path*", "destination": "https://api-testnet.qore.host/:path*" },
+    { "source": "/verify", "destination": "/index.html" }
+  ]
+}

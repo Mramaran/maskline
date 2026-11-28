@@ -94,3 +94,12 @@ test("a leak is refused before the receipt is checked", async () => {
   await handleChat({ turns: [{ role: "user", masked: "mail kim@example.com" }], txHash: TX }, deps({ verifyReceipt: async () => { checked = true; return { ok: true }; } }));
   expect(checked).toBe(false);
 });
+
+test("a long AI reply earlier in the conversation is accepted", async () => {
+  const r = await handleChat({ turns: [{ role: "user", masked: "q" }, { role: "assistant", masked: "y".repeat(5000) }, { role: "user", masked: "and?" }], txHash: TX }, deps());
+  expect(r.status).toBe(200);
+});
+test("a pattern inside an AI reply is not a leak; only the user's messages are checked", async () => {
+  const r = await handleChat({ turns: [{ role: "user", masked: "q" }, { role: "assistant", masked: "Write to support@example.com or call 1234567890" }, { role: "user", masked: "thanks" }], txHash: TX }, deps());
+  expect(r.status).toBe(200);
+});

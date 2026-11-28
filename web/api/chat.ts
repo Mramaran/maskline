@@ -10,7 +10,8 @@ import freeModels from "./free-models.json";
 export const SYSTEM_PROMPT =
   "You are a helpful assistant. Text in square brackets with a label and a number, such as [PERSON_n], stands for a value hidden from you. Copy it exactly as written, brackets included, wherever you refer to it. Never guess what a hidden value is.";
 
-export const LIMITS = { maxTurns: 40, maxChars: 4000 };
+/** maxChars limits what the user typed; AI replies (up to 1,500 tokens) get their own, larger limit. */
+export const LIMITS = { maxTurns: 40, maxChars: 4000, maxAssistantChars: 16000 };
 
 export type ChatDeps = {
   model: ModelClient;
@@ -32,7 +33,8 @@ function parseTurns(body: unknown): Turn[] | null {
     if (typeof t !== "object" || t === null) return null;
     const { role, masked } = t as { role?: unknown; masked?: unknown };
     if (role !== "user" && role !== "assistant") return null;
-    if (typeof masked !== "string" || masked.length === 0 || masked.length > LIMITS.maxChars) return null;
+    const max = role === "user" ? LIMITS.maxChars : LIMITS.maxAssistantChars;
+    if (typeof masked !== "string" || masked.length === 0 || masked.length > max) return null;
     out.push({ role, masked });
   }
   return out[out.length - 1].role === "user" ? out : null;
@@ -52,7 +54,9 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result>
   }
   const size = { turns: turns.length, chars: turns.reduce((n, t) => n + t.masked.length, 0) };
 
+  // Only the user's messages can carry the user's data; the model never saw real values.
   for (let i = 0; i < turns.length; i++) {
+    if (turns[i].role !== "user") continue;
     const leaks = findLeaks(turns[i].masked);
     if (leaks.length > 0) {
       log({ ...size, status: 422, leaks: leaks.length });

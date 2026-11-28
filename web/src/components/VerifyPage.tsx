@@ -191,6 +191,8 @@ export function VerifyPage({ fetchTx = realFetchTx }: { fetchTx?: (hash: string)
             {rows.map((r) => (
               <div key={r.index} className="verify-row">
                 <p className={`strong ${r.result === "match" ? "ok" : "warn"}`}>{`Receipt ${r.index}, messages 1-${r.turns}: ${r.result}`}</p>
+                {r.receipt && r.receipt.code !== 0 && <p className="warn">This transaction failed on chain</p>}
+                {r.receipt && r.receipt.hybrid !== "verified" && <p className="warn">Not post-quantum: this receipt was not hybrid-signed</p>}
                 {r.receipt && (
                   <p className="muted small">
                     hybrid {r.receipt.hybrid}
