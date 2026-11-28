@@ -35,9 +35,12 @@ export function openRouterClient(opts: { key: string; fetch?: typeof fetch; refe
     });
     if (res.status === 429) throw new RateLimited();
     if (!res.ok) throw new Error(`openrouter_http_${res.status}`);
-    const body = (await res.json()) as { model?: unknown; choices?: { message?: { content?: unknown } }[] };
+    const body = (await res.json()) as { model?: unknown; choices?: { finish_reason?: unknown; message?: { content?: unknown } }[] };
     const text = body.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || text.trim() === "") throw new Error("openrouter_empty_reply");
+    if (typeof text !== "string" || text.trim() === "") {
+      // Codes only, for the server log; never the text.
+      throw new Error(`openrouter_empty_reply finish=${String(body.choices?.[0]?.finish_reason ?? "-")} model=${String(body.model ?? "-")}`);
+    }
     return { text, model: typeof body.model === "string" ? body.model : "" };
   };
 }

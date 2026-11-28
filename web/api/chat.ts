@@ -94,7 +94,7 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result>
       log({ ...size, ...routeInfo, status: 429 });
       return { status: 429, json: { error: "rate_limited" } };
     }
-    log({ ...size, ...routeInfo, status: 502 });
+    log({ ...size, ...routeInfo, status: 502, reason: e instanceof Error ? e.message.slice(0, 160) : "unknown" });
     return { status: 502, json: { error: "model_failed" } };
   }
 }

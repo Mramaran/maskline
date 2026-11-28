@@ -27,3 +27,11 @@ test("other errors and empty replies throw", async () => {
   const e = openRouterClient({ key: "k", fetch: (async () => Response.json(empty)) as typeof fetch });
   await expect(e("s", [{ role: "user", masked: "x" }], ["a:free"])).rejects.toThrow();
 });
+test("an empty reply says why: the finish reason and the model", async () => {
+  const empty = structuredClone(chat) as any;
+  empty.choices[0].message.content = "";
+  empty.choices[0].finish_reason = "length";
+  empty.model = "nvidia/x:free";
+  const e = openRouterClient({ key: "k", fetch: (async () => Response.json(empty)) as typeof fetch });
+  await expect(e("s", [{ role: "user", masked: "x" }], ["a"])).rejects.toThrow("openrouter_empty_reply finish=length model=nvidia/x:free");
+});

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { handleChat } from "./chat";
 import { RateLimited } from "./_model";
 import type { FreeModel } from "./_route";
@@ -150,4 +150,12 @@ test("models whose input limit is below the conversation size are not asked", as
   expect(r.status).toBe(200);
   expect(seen[0]).not.toContain("small");
   expect(seen[0]).toHaveLength(2);
+});
+test("a model failure logs its reason code, never the text", async () => {
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, "log").mockImplementation((l: string) => void lines.push(l));
+  await handleChat(ok, deps({ model: async () => { throw new Error("openrouter_empty_reply finish=length model=m"); } }));
+  spy.mockRestore();
+  expect(JSON.parse(lines.at(-1)!)).toMatchObject({ status: 502, reason: "openrouter_empty_reply finish=length model=m" });
+  expect(lines.join("")).not.toContain("PERSON_1");
 });
