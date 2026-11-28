@@ -4,6 +4,7 @@ import { placeholdersIn } from "../lib/placeholders";
 import { splitPlaceholders } from "../lib/splitPlaceholders";
 import { EXPLORER_TX, formatQor, routeLabel, shortHash, type ReceiptRow } from "../lib/receipts";
 import type { Entry } from "./ChatPage";
+import { FileChip } from "./FileChip";
 import { Markdown } from "./Markdown";
 import { Raccoon } from "./Raccoon";
 import type { View } from "./StatusBar";
@@ -129,7 +130,24 @@ export function Thread({ entries, receipts, view, config }: Props) {
         <li key={n} className="turn">
           <span className="turn-no">#{String(n + 1).padStart(3, "0")}</span>
           <div className="question">
-            <Segments masked={q.masked} values={q.values} view={view} />
+            {q.file ? (
+              <>
+                <FileChip
+                  name={<Segments masked={q.file.maskedName} values={q.values} view={view} />}
+                  detail={q.file.detail}
+                  count={new Set(placeholdersIn(q.file.maskedName + q.file.maskedText)).size}
+                />
+                <details className="question-file">
+                  <summary>{view === "ai" ? "File as the AI saw it" : "File text"}</summary>
+                  <div className="question-file-text">
+                    <Segments masked={q.file.maskedText} values={q.values} view={view} />
+                  </div>
+                </details>
+                <Segments masked={q.question ?? q.masked} values={q.values} view={view} />
+              </>
+            ) : (
+              <Segments masked={q.masked} values={q.values} view={view} />
+            )}
           </div>
           <Ledger receipt={receipts[n]} price={price} stayed={new Set(placeholdersIn(q.masked)).size} />
           {a && (

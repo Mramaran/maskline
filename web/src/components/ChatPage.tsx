@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { findLeaks, type Leak } from "../../shared/leakCheck";
+import { LIMITS } from "../../shared/limits";
 import { getConfig as realGetConfig, isLeak, isReply, type PublicConfig, type RouteInfo, type sendChat } from "../lib/api";
 import { fetchTx as realFetchTx, readReceipt } from "../lib/chain";
+import { extractFile, PasswordNeeded } from "../lib/extract";
 import type { Masker } from "../lib/masker";
+import { maskFile, remaskFile, type MaskedFile } from "../lib/maskFile";
+import { composeMessage } from "../lib/message";
 import { placeholdersIn } from "../lib/placeholders";
 import { modelMatches, PolicyNotConfigured, readCurrentPolicy, type MaskPolicyInfo } from "../lib/policy";
 import { connect, payQuestion, WalletError, type WalletErrorReason } from "../lib/qorex";
 import { buildMemoV2, transcriptHash, type Turn } from "../lib/transcript";
 import { downloadTranscript, type ReceiptRow } from "../lib/receipts";
+import { FileRefused } from "../lib/tables";
 import { Composer } from "./Composer";
 import type { Mood } from "./Raccoon";
 import { StatusBar, type View } from "./StatusBar";
@@ -22,7 +27,17 @@ export type Entry = {
   values: Record<string, string>;
   model?: string;
   route?: RouteInfo;
+  /** A user message with a file: the masked question alone. `masked` stays the whole composed message. */
+  question?: string;
+  file?: { maskedName: string; maskedText: string; detail: string };
 };
+
+/** The file attached to the next question. Only `ready` can be sent. */
+export type AttachState =
+  | { phase: "reading" }
+  | { phase: "password"; wrong: boolean }
+  | { phase: "masking"; percent: number }
+  | { phase: "ready"; name: string; detail: string; warnings: string[]; masked: MaskedFile };
 
 export type LeakNotice = { text: string; leaks: Leak[] };
 
@@ -39,8 +54,8 @@ type Paid = { next: Turn[]; userEntry: Entry; txHash: string; pqcSigBytes: numbe
 
 const DEBOUNCE_MS = 300;
 const PAID_MOOD_MS = 2500;
-const MAX_TURNS = 40;
-const MAX_CHARS = 4000;
+const TOO_LONG = "This conversation is too long. Start a new chat.";
+const FILE_TOO_LONG = "This file is too long with this conversation. Start a new chat or use a smaller file. Nothing was sent.";
 
 const STEP_TEXT: Record<Step, string> = {
   approve: "Approve the payment in QoreX…",
@@ -74,6 +89,8 @@ type Props = {
   wallet?: Wallet;
   fetchTx?: typeof realFetchTx;
   getConfig?: typeof realGetConfig;
+  extract?: typeof extractFile;
+  maskAttachment?: typeof maskFile;
 };
 
 export function ChatPage({
@@ -83,6 +100,8 @@ export function ChatPage({
   wallet = { connect, payQuestion },
   fetchTx = realFetchTx,
   getConfig = realGetConfig,
+  extract = extractFile,
+  maskAttachment = maskFile,
 }: Props) {
   const [draft, setDraft] = useState("");
   const [preview, setPreview] = useState("");
@@ -101,6 +120,9 @@ export function ChatPage({
   const [paid, setPaid] = useState<Paid | null>(null);
   const [view, setView] = useState<View>("yours");
   const [justPaid, setJustPaid] = useState(false);
+  const [attach, setAttach] = useState<AttachState | null>(null);
+  /** The current attach run. A run whose controller is no longer this one never touches the page. */
+  const attachRun = useRef<{ ctl: AbortController; file: File } | null>(null);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
 
@@ -160,7 +182,8 @@ export function ChatPage({
 
   const busy = step !== null;
   const stale = previewFor !== draft;
-  const masking = stale && draft.trim().length > 0;
+  const fileWorking = attach !== null && attach.phase !== "ready" && attach.phase !== "password";
+  const masking = (stale && draft.trim().length > 0) || fileWorking;
   const mood: Mood = leak ? "leak" : masking || step === "approve" || step === "chain" ? "masking" : justPaid ? "paid" : "idle";
 
   useEffect(() => {
@@ -168,7 +191,7 @@ export function ChatPage({
     document.title = doing ? `maskline · ${doing}` : "maskline";
   }, [masking, step]);
   useEffect(() => () => void (document.title = "maskline"), []);
-  const canSend = !!address && draft.trim().length > 0 && !stale && !busy && !paid;
+  const canSend = !!address && draft.trim().length > 0 && !stale && !busy && !paid && (attach === null || attach.phase === "ready");
 
   async function onConnect() {
     setConnecting(true);
@@ -189,8 +212,52 @@ export function ChatPage({
     if (!masker.verified || policy.state === "loading" || (policy.state === "ok" && !policy.matches)) {
       return "The masking model does not match the on-chain policy, so nothing can be sent.";
     }
-    if (next.length > MAX_TURNS || preview.length > MAX_CHARS) return "This conversation is too long. Start a new chat.";
+    if (next.length > LIMITS.maxTurns || preview.length > LIMITS.maxQuestionChars) return TOO_LONG;
+    const total = next.reduce((n, t) => n + t.masked.length, 0);
+    if (next[next.length - 1].masked.length > config.maxChars || total > config.maxTotalChars) return attach ? FILE_TOO_LONG : TOO_LONG;
     return null;
+  }
+
+  function stopAttach() {
+    attachRun.current?.ctl.abort();
+    attachRun.current = null;
+    setAttach(null);
+  }
+
+  /** Reads and masks a file in this browser. Replacing or removing the file aborts this run; its result is then dropped. */
+  async function runAttach(file: File, password?: string) {
+    attachRun.current?.ctl.abort();
+    const run = { ctl: new AbortController(), file };
+    attachRun.current = run;
+    const current = () => attachRun.current === run;
+    setNotice(null);
+    setAttach({ phase: "reading" });
+    try {
+      const read = await (password === undefined ? extract(file) : extract(file, { password }));
+      if (!current()) return;
+      setAttach({ phase: "masking", percent: 0 });
+      const masked = await maskAttachment(
+        masker,
+        { name: file.name, text: read.text },
+        { signal: run.ctl.signal, onProgress: (percent) => current() && setAttach({ phase: "masking", percent }) },
+      );
+      if (!current()) return;
+      setAttach({ phase: "ready", name: file.name, detail: read.detail, warnings: read.warnings, masked });
+      // What the file taught the vault applies to the question too.
+      setMaskVersion((v) => v + 1);
+    } catch (e) {
+      if (!current()) return;
+      if (e instanceof PasswordNeeded) return setAttach({ phase: "password", wrong: e.wrong });
+      attachRun.current = null;
+      setAttach(null);
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      setNotice(e instanceof FileRefused ? e.message : "This file could not be read. Nothing was sent.");
+    }
+  }
+
+  function onPassword(password: string) {
+    const run = attachRun.current;
+    if (run) void runAttach(run.file, password);
   }
 
   async function ask(p: Paid) {
@@ -206,6 +273,7 @@ export function ChatPage({
         setJustPaid(true);
         setDraft("");
         setPaid(null);
+        stopAttach();
       } else if (isLeak(r)) {
         setLeak({ text: r.turn === p.next.length - 1 ? p.userEntry.masked : "", leaks: r.leaks });
         setPaid(null);
@@ -222,13 +290,26 @@ export function ChatPage({
     if (!canSend || !address) return;
     setLeak(null);
     setNotice(null);
-    const next: Turn[] = [...turns, { role: "user", masked: preview }];
+    const file = attach?.phase === "ready" ? attach : null;
+    const message = composeMessage(preview, file ? file.masked : null);
+    const next: Turn[] = [...turns, { role: "user", masked: message }];
     const stop = refusal(next);
     if (stop) return setNotice(stop);
-    const leaks = findLeaks(preview);
-    if (leaks.length > 0) return setLeak({ text: preview, leaks });
+    if (findLeaks(message).length > 0) {
+      const inQuestion = findLeaks(preview);
+      setLeak({ text: preview, leaks: inQuestion });
+      if (inQuestion.length === 0) setNotice("The attached file still holds an unmasked number or e-mail address. Remove it and attach it again. Nothing was sent.");
+      return;
+    }
 
-    const userEntry: Entry = { role: "user", real: draft, masked: preview, unrestored: [], values: valuesFor(preview) };
+    const userEntry: Entry = {
+      role: "user",
+      real: draft,
+      masked: message,
+      unrestored: [],
+      values: valuesFor(message),
+      ...(file ? { question: preview, file: { maskedName: file.masked.maskedName, maskedText: file.masked.maskedText, detail: file.detail } } : {}),
+    };
     setStep("approve");
     try {
       const memo = buildMemoV2({
@@ -255,10 +336,13 @@ export function ChatPage({
   function onMaskAlso(value: string) {
     masker.maskAlso(value);
     setLeak(null);
+    // Hand-masked values are conversation-wide: the attached file gets them too, without the model.
+    setAttach((a) => (a?.phase === "ready" ? { ...a, masked: remaskFile(masker, a.masked) } : a));
     setMaskVersion((v) => v + 1);
   }
 
   function onNewChat() {
+    stopAttach();
     masker.reset();
     setEntries([]);
     setReceipts([]);
@@ -310,11 +394,15 @@ export function ChatPage({
         sendLabel="Pay and send"
         onConnect={address ? null : onConnect}
         connecting={connecting}
-        status={notice ?? (step ? STEP_TEXT[step] : null)}
+        status={notice ?? (step ? STEP_TEXT[step] : attach?.phase === "masking" ? `Masking the file… ${attach.percent}%` : attach?.phase === "reading" ? "Reading the file…" : null)}
         isNotice={notice !== null}
-        working={busy}
+        working={busy || fileWorking}
         onRetry={paid ? () => void ask(paid) : null}
         onDiscard={paid ? () => (setPaid(null), setNotice(null)) : null}
+        attach={attach}
+        onFile={(file) => void runAttach(file)}
+        onRemoveFile={stopAttach}
+        onPassword={onPassword}
       />
     </main>
   );

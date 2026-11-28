@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import tx from "../../test/fixtures/tx-hybrid.json";
 import type { Masker } from "../lib/masker";
+import { PasswordNeeded } from "../lib/extract";
+import type { MaskedFile } from "../lib/maskFile";
 import { WalletError } from "../lib/qorex";
+import { FileRefused } from "../lib/tables";
 import { parseAnyMemo, transcriptHash } from "../lib/transcript";
 import { ChatPage } from "./ChatPage";
 
@@ -180,4 +183,162 @@ test("in AI's view, pressing and holding a placeholder shows its real value", as
   expect(ph).toHaveTextContent("Asha Rao");
   await keys.keyboard("[/Space]");
   expect(ph).toHaveTextContent("[PERSON_1]");
+});
+
+// ---- attachments ----
+
+const read = { type: "pdf" as const, text: "Ravi 500", detail: "1 page", warnings: [] as string[] };
+const maskedS: MaskedFile = { maskedName: "s.pdf", maskedText: "[PERSON_1] 500", autoMasked: 0 };
+const fileTurn = (q: string, m: MaskedFile = maskedS) => `--- attached: ${m.maskedName} ---\n${m.maskedText}\n--- end of attached file ---\n\n${q}`;
+const pdf = (name = "s.pdf") => new File(["%PDF-1.7"], name, { type: "application/pdf" });
+const deferred = <T,>() => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+async function connect() {
+  await userEvent.click(screen.getByRole("button", { name: "Connect QoreX" }));
+  await screen.findByRole("button", { name: "Pay and send" });
+}
+const attach = (file: File) => userEvent.upload(screen.getByLabelText("File to attach"), file);
+const composer = () => document.querySelector(".composer")!;
+
+test("attach + question: the paid memo and the sent turn cover the file text, and the thread shows the file", async () => {
+  const w = wallet();
+  const send = vi.fn().mockResolvedValue({ reply: "ok" });
+  page({ wallet: w, send, extract: vi.fn().mockResolvedValue(read), maskAttachment: vi.fn().mockResolvedValue(maskedS) });
+  await connect();
+  await attach(pdf());
+  await screen.findByText("1 page");
+  await userEvent.type(screen.getByRole("textbox"), "total?");
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  await userEvent.click(sendButton());
+  await answer("ok");
+  const turns = [{ role: "user", masked: fileTurn("total?") }];
+  expect(parseAnyMemo(w.payQuestion.mock.calls[0][3])?.hash).toBe(await transcriptHash(turns as any));
+  expect(send).toHaveBeenCalledWith(turns, TX);
+  const thread = document.querySelector(".thread")!;
+  expect(thread.textContent).toContain("s.pdf");
+  expect(thread.textContent).toContain("1 page");
+  expect(composer().querySelector(".file-chip")).toBeNull();
+});
+
+test("while the file is masking, Send is disabled and the status says so", async () => {
+  page({ extract: vi.fn().mockResolvedValue(read), maskAttachment: vi.fn(() => new Promise<MaskedFile>(() => {})) });
+  await connect();
+  await attach(pdf());
+  await userEvent.type(screen.getByRole("textbox"), "total?");
+  await screen.findByText(/Masking the file…/);
+  expect(sendButton()).toBeDisabled();
+});
+
+test("a refused file shows why, attaches nothing and never asks QoreX", async () => {
+  const w = wallet();
+  page({ wallet: w, extract: vi.fn().mockRejectedValue(new FileRefused("s.pdf looks like a scan. Nothing was sent.")), maskAttachment: vi.fn() });
+  await connect();
+  await attach(pdf());
+  await screen.findByText("s.pdf looks like a scan. Nothing was sent.");
+  expect(composer().querySelector(".file-chip")).toBeNull();
+  expect(w.payQuestion).not.toHaveBeenCalled();
+});
+
+test("a locked PDF asks for its password and reads the file with it", async () => {
+  const extract = vi.fn().mockRejectedValueOnce(new PasswordNeeded(false)).mockResolvedValueOnce(read);
+  page({ extract, maskAttachment: vi.fn().mockResolvedValue(maskedS) });
+  await connect();
+  const file = pdf();
+  await attach(file);
+  const field = await screen.findByLabelText(/This PDF is locked/);
+  await userEvent.type(field, "pw");
+  await userEvent.click(screen.getByRole("button", { name: "Open" }));
+  await screen.findByText("1 page");
+  expect(extract).toHaveBeenLastCalledWith(file, { password: "pw" });
+  expect(screen.queryByLabelText(/This PDF is locked/)).toBeNull();
+});
+
+test("Review Focus 1: a removed or replaced file's late result never attaches", async () => {
+  const runs: Record<string, ReturnType<typeof deferred<MaskedFile>>> = {};
+  const maskAttachment = vi.fn((_m: Masker, f: { name: string }) => (runs[f.name] = deferred<MaskedFile>()).promise);
+  page({ extract: vi.fn().mockResolvedValue(read), maskAttachment });
+  await connect();
+  await attach(pdf("a.pdf"));
+  await waitFor(() => expect(runs["a.pdf"]).toBeDefined());
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await act(async () => runs["a.pdf"].resolve({ maskedName: "a.pdf", maskedText: "A", autoMasked: 0 }));
+  expect(composer().querySelector(".file-chip")).toBeNull();
+
+  await attach(pdf("a.pdf"));
+  await waitFor(() => expect(maskAttachment).toHaveBeenCalledTimes(2));
+  const second = runs["a.pdf"];
+  await attach(pdf("b.pdf"));
+  await waitFor(() => expect(runs["b.pdf"]).toBeDefined());
+  await act(async () => runs["b.pdf"].resolve({ maskedName: "b.pdf", maskedText: "B", autoMasked: 0 }));
+  await waitFor(() => expect(composer().querySelector(".file-chip")?.textContent).toContain("b.pdf"));
+  await act(async () => second.resolve({ maskedName: "a.pdf", maskedText: "A", autoMasked: 0 }));
+  expect(composer().querySelector(".file-chip")?.textContent).toContain("b.pdf");
+  expect(composer().querySelector(".file-chip")?.textContent).not.toContain("a.pdf");
+});
+
+test("Review Focus 2: a retry after a model failure re-sends the identical message without paying or masking again", async () => {
+  const w = wallet();
+  const send = vi.fn().mockResolvedValueOnce({ error: "model_failed" }).mockResolvedValueOnce({ reply: "ok" });
+  const maskAttachment = vi.fn().mockResolvedValue(maskedS);
+  page({ wallet: w, send, extract: vi.fn().mockResolvedValue(read), maskAttachment });
+  await connect();
+  await attach(pdf());
+  await screen.findByText("1 page");
+  await userEvent.type(screen.getByRole("textbox"), "total?");
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  await userEvent.click(sendButton());
+  await userEvent.click(await screen.findByRole("button", { name: "Try again (already paid)" }));
+  await answer("ok");
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+  expect(send.mock.calls[1][1]).toBe(TX);
+  expect(w.payQuestion).toHaveBeenCalledTimes(1);
+  expect(maskAttachment).toHaveBeenCalledTimes(1);
+});
+
+test("Review Focus 3: a file that pushes the conversation past its limit is refused before QoreX", async () => {
+  const w = wallet();
+  const big: MaskedFile = { maskedName: "s.pdf", maskedText: "x ".repeat(100), autoMasked: 0 };
+  page({
+    wallet: w,
+    send: vi.fn().mockResolvedValue({ reply: "ok" }),
+    getConfig: async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: true, maxChars: 60000, maxTotalChars: 100 }),
+    extract: vi.fn().mockResolvedValue(read),
+    maskAttachment: vi.fn().mockResolvedValue(big),
+  });
+  await connectAndType("hello");
+  await userEvent.click(sendButton());
+  await answer("ok");
+  await attach(pdf());
+  await screen.findByText("1 page");
+  await userEvent.type(screen.getByRole("textbox"), "and now?");
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  await userEvent.click(sendButton());
+  await screen.findByText("This file is too long with this conversation. Start a new chat or use a smaller file. Nothing was sent.");
+  expect(w.payQuestion).toHaveBeenCalledTimes(1);
+});
+
+test("a file alone cannot be sent: a question is required", async () => {
+  page({ extract: vi.fn().mockResolvedValue(read), maskAttachment: vi.fn().mockResolvedValue(maskedS) });
+  await connect();
+  await attach(pdf());
+  await screen.findByText("1 page");
+  expect(sendButton()).toBeDisabled();
+});
+
+test("a leak in the question is shown and QoreX is not asked, with a file attached", async () => {
+  const w = wallet();
+  page({ wallet: w, extract: vi.fn().mockResolvedValue(read), maskAttachment: vi.fn().mockResolvedValue(maskedS) });
+  await connect();
+  await attach(pdf());
+  await screen.findByText("1 page");
+  await userEvent.type(screen.getByRole("textbox"), "mail a@b.co");
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  await userEvent.click(sendButton());
+  await screen.findByText("Mask this and send again");
+  expect(w.payQuestion).not.toHaveBeenCalled();
 });
