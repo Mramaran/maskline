@@ -1,13 +1,12 @@
 import { useRef, useState, type CSSProperties } from "react";
 import type { PublicConfig } from "../lib/api";
 import { placeholdersIn } from "../lib/placeholders";
+import { splitPlaceholders } from "../lib/splitPlaceholders";
 import { EXPLORER_TX, formatQor, routeLabel, shortHash, type ReceiptRow } from "../lib/receipts";
 import type { Entry } from "./ChatPage";
+import { Markdown } from "./Markdown";
 import { Raccoon } from "./Raccoon";
 import type { View } from "./StatusBar";
-
-const SPLIT = /(\[[A-Z_0-9]+_\d+\])/g;
-const IS_PLACEHOLDER = /^\[[A-Z_0-9]+_\d+\]$/;
 
 const HOLD_MS = 180;
 
@@ -51,27 +50,30 @@ function Peek({ ph, real, style }: { ph: string; real: string | undefined; style
 /** Delay for the n-th masked value so a sentence's values sweep one after another. */
 const sweepDelay = (n: number) => ({ "--d": `${Math.min(n, 8) * 70}ms` }) as CSSProperties;
 
+/** One placeholder: a Peek in the AI's view; the real value, or an "unrestored" mark, in your view. */
+export function Placeholder({ ph, values, view, n }: { ph: string; values: Record<string, string>; view: View; n: number }) {
+  const style = sweepDelay(n);
+  if (view === "ai") return <Peek ph={ph} real={values[ph]} style={style} />;
+  const real = values[ph];
+  return real !== undefined ? (
+    <span className="real sweep" style={style} title={`sent as ${ph}`}>
+      {real}
+    </span>
+  ) : (
+    <mark className="unrestored" title="not restored">
+      {ph}
+    </mark>
+  );
+}
+
 /** Masked text with each placeholder shown as its real value (your view) or as the placeholder (AI's view). */
 export function Segments({ masked, values, view }: { masked: string; values: Record<string, string>; view: View }) {
   let n = 0;
   return (
     <>
-      {masked.split(SPLIT).map((part, i) => {
-        if (!IS_PLACEHOLDER.test(part)) return part;
-        const style = sweepDelay(n++);
-        const key = `${view}-${i}`;
-        if (view === "ai") return <Peek key={key} ph={part} real={values[part]} style={style} />;
-        const real = values[part];
-        return real !== undefined ? (
-          <span key={key} className="real sweep" style={style} title={`sent as ${part}`}>
-            {real}
-          </span>
-        ) : (
-          <mark key={key} className="unrestored" title="not restored">
-            {part}
-          </mark>
-        );
-      })}
+      {splitPlaceholders(masked).map((part, i) =>
+        part.placeholder ? <Placeholder key={`${view}-${i}`} ph={part.text} values={values} view={view} n={n++} /> : part.text,
+      )}
     </>
   );
 }
@@ -133,7 +135,7 @@ export function Thread({ entries, receipts, view, config }: Props) {
           {a && (
             <div className="answer-block">
               <div className="answer">
-                <Segments masked={a.masked} values={a.values} view={view} />
+                <Markdown masked={a.masked} values={a.values} view={view} />
               </div>
               <small className="meta">
                 {routeLabel(a.model, a.route)}
