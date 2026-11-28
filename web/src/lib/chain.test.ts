@@ -40,3 +40,16 @@ test("fetchTx strips 0x, uppercases, and goes through the REST proxy", async () 
   await fetchTx("0xab12", { fetch: f });
   expect(url).toBe("/lcd/cosmos/tx/v1beta1/txs/AB12");
 });
+test("reads payment fields from the fixture", () => {
+  const r = readReceipt(tx);
+  expect(r.messageCount).toBe(1);
+  expect(r.recipient).toBe(r.sender);
+  expect(r.amountUqor).toBe(1n);
+  expect(r.timestamp).toBe("2026-11-28T14:46:24Z");
+});
+test("fetchTx can use another REST base", async () => {
+  let url = "";
+  const f = (async (u: unknown) => { url = String(u); return Response.json(tx); }) as typeof fetch;
+  await fetchTx("ab", { fetch: f, rest: "https://api-testnet.qore.host" });
+  expect(url).toBe("https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/AB");
+});
