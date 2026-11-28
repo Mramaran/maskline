@@ -15,3 +15,19 @@ test("masks, restores, and reports altered placeholders", async () => {
   expect(altered.unrestored).toEqual(["[PERSON_99]"]);
   expect(m.modelSha256).toMatch(/^[0-9a-f]{64}$/);
 }, 120_000);
+
+test("keeps the words the model's span boundaries swallow, and still masks repeats", async () => {
+  const m = await createMasker({});
+  expect((await m.mask("Call Arjun Mehta at arjun@acme.io")).masked).toBe("Call [PERSON_1] at [EMAIL_1]");
+  const second = await m.mask("Meet Arjun Mehta at noon, then email arjun@acme.io again");
+  expect(second.masked).toMatch(/^Meet \[PERSON_1\] at /);
+  expect(second.masked).toContain("email [EMAIL_1] again");
+  expect(m.restore("Hi [PERSON_1], [EMAIL_1]").text).toBe("Hi Arjun Mehta, arjun@acme.io");
+}, 120_000);
+
+test("placeholder-like text the user typed is escaped, as the library's redact does", async () => {
+  const m = await createMasker({});
+  const { masked } = await m.mask("Tell Kim Minsu that [PERSON_7] is a placeholder");
+  expect(masked).not.toContain("[PERSON_7]");
+  expect(masked).toContain("PERSON_7]");
+}, 120_000);

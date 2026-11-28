@@ -1,6 +1,25 @@
-import { createRedactor, createVault } from "@newmean-ai/pii";
+import { applyRedaction, createRedactor, createVault, withVaultSpans, type Span, type Vault } from "@newmean-ai/pii";
 import { addManual, applyManual, restoreManual, type ManualMap } from "./manualMask";
 import { placeholdersIn } from "./placeholders";
+import { tightenSpans } from "./tightenSpans";
+
+const sameSpans = (x: Span[], y: Span[]) => x.length === y.length && x.every((s, i) => s.start === y[i].start && s.end === y[i].end);
+
+/**
+ * What `redactor.redact(text, { vault })` does in @newmean-ai/pii 1.7.2, but on spans we tightened first: the library's own
+ * path cannot take corrected spans. Known values join the spans, the found values are numbered in the vault, and the
+ * vault is asked again until no new occurrence turns up (a repeated name the model missed the second time).
+ */
+function redactSpans(text: string, found: Span[], vault: Vault): string {
+  let spans = withVaultSpans(text, found, vault);
+  let out = applyRedaction(text, spans, { vault });
+  for (;;) {
+    const next = withVaultSpans(text, spans, vault);
+    if (sameSpans(next, spans)) return out;
+    spans = next;
+    out = applyRedaction(text, spans, { vault });
+  }
+}
 
 export type Masker = {
   mask(text: string): Promise<{ masked: string; count: number }>;
@@ -24,7 +43,7 @@ export async function createMasker(opts: { modelUrl?: string; fetch?: typeof fet
 
   return {
     async mask(text) {
-      const { text: redacted } = await redactor.redact(text, { vault });
+      const redacted = redactSpans(text, tightenSpans(text, await redactor.detect(text)), vault);
       const masked = applyManual(redacted, manual);
       return { masked, count: new Set(placeholdersIn(masked)).size };
     },
