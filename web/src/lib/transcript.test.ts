@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildMemo, canonicalTranscript, parseMemo, transcriptHash, type Turn } from "./transcript";
+import { buildMemo, buildMemoV2, canonicalTranscript, parseAnyMemo, parseMemo, transcriptHash, type Turn } from "./transcript";
 
 const turns: Turn[] = [{ role: "user", masked: "Hi, I'm [PERSON_1]" }, { role: "assistant", masked: "Hello [PERSON_1]" }];
 
@@ -28,3 +28,17 @@ test("memo round trip and length", () => {
 test.each(["", "maskline:v2:x", `maskline:v1:${"A".repeat(64)}:p1:n1:m1`, `maskline:v1:${"a".repeat(63)}:p1:n1:m1`, `maskline:v1:${"a".repeat(64)}:p01:n1:m1`])("parseMemo rejects %s", (s) => {
   expect(parseMemo(s)).toBeNull();
 });
+
+test("v2 memo round trip", () => {
+  const m = { hash: "b".repeat(64), policy: 1, turns: 3, masked: 2 };
+  expect(buildMemoV2(m)).toBe(`maskline:v2:${"b".repeat(64)}:p1:n3:m2`);
+  expect(parseAnyMemo(buildMemoV2(m))).toEqual({ ...m, version: 2 });
+});
+test("parseAnyMemo still reads v1", () => {
+  const m = { hash: "a".repeat(64), policy: 1, turns: 2, masked: 1 };
+  expect(parseAnyMemo(buildMemo(m))).toEqual({ ...m, version: 1 });
+});
+test.each(["maskline:v3:x", `maskline:v2:${"a".repeat(64)}:p1:n01:m1`, ""])("parseAnyMemo rejects %s", (s) => {
+  expect(parseAnyMemo(s)).toBeNull();
+});
+test("parseMemo stays v1-only", () => { expect(parseMemo(buildMemoV2({ hash: "a".repeat(64), policy: 1, turns: 1, masked: 0 }))).toBeNull(); });
