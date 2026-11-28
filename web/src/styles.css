@@ -59,3 +59,6 @@ button.ghost { background: transparent; color: var(--accent); border-color: var(
 .facts { margin: 0; padding: 0.75rem 1rem; display: grid; grid-template-columns: auto 1fr; gap: 0.4rem 1rem; font-size: 0.9rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
+.muted { color: var(--muted); }
+small.ok { display: block; color: var(--ok); font-size: 0.8rem; margin-top: 0.15rem; }
+.facts dd.warn { color: var(--warn); }

@@ -5,7 +5,7 @@ import { createMasker, type Masker } from "./lib/masker";
 
 // One masker per page load; StrictMode runs effects twice in development.
 let maskerPromise: Promise<Masker> | null = null;
-const loadMasker = () => (maskerPromise ??= createMasker({}));
+const loadMasker = () => (maskerPromise ??= createMasker({ modelUrl: "/models/medium/" }));
 
 function ChatLoader() {
   const [masker, setMasker] = useState<Masker | null>(null);

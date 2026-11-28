@@ -44,3 +44,13 @@ test("a leak response adds nothing to the conversation", async () => {
   await screen.findByText("Mask this and send again");
   expect(screen.queryByText(/AI:/)).toBeNull();
 });
+
+const policyInfo = (sha: string) => async () => ({ id: 1, library: "@newmean-ai/pii 1.7.2", modelSize: "medium", modelSha256: sha, labels: "PERSON" });
+test("shows a policy match when the loaded model's hash equals the on-chain one", async () => {
+  render(<ChatPage masker={fakeMasker} send={vi.fn()} readPolicy={policyInfo(`0x${"A".repeat(64)}`)} />);
+  await screen.findByText("Model matches policy");
+});
+test("warns when the loaded model differs from the policy", async () => {
+  render(<ChatPage masker={fakeMasker} send={vi.fn()} readPolicy={policyInfo(`0x${"b".repeat(64)}`)} />);
+  await screen.findByText("Model does not match policy #1");
+});

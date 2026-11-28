@@ -3,6 +3,7 @@ import type { Leak } from "../../shared/leakCheck";
 import { isLeak, isReply, type RouteInfo, type sendChat } from "../lib/api";
 import type { Masker } from "../lib/masker";
 import { placeholdersIn } from "../lib/placeholders";
+import { modelMatches, PolicyNotConfigured, readCurrentPolicy, type MaskPolicyInfo } from "../lib/policy";
 import type { Turn } from "../lib/transcript";
 import { ChainPanel } from "./ChainPanel";
 import { SeenPanel } from "./SeenPanel";
@@ -19,9 +20,17 @@ export type Entry = {
 
 export type LeakNotice = { text: string; leaks: Leak[] };
 
+export type PolicyState =
+  | { state: "loading" }
+  | { state: "unset" }
+  | { state: "error"; message: string }
+  | { state: "ok"; info: MaskPolicyInfo; matches: boolean };
+
 const DEBOUNCE_MS = 300;
 
-export function ChatPage({ masker, send }: { masker: Masker; send: typeof sendChat }) {
+type Props = { masker: Masker; send: typeof sendChat; readPolicy?: typeof readCurrentPolicy };
+
+export function ChatPage({ masker, send, readPolicy = readCurrentPolicy }: Props) {
   const [draft, setDraft] = useState("");
   const [preview, setPreview] = useState("");
   const [previewFor, setPreviewFor] = useState("");
@@ -30,6 +39,7 @@ export function ChatPage({ masker, send }: { masker: Masker; send: typeof sendCh
   const [pending, setPending] = useState(false);
   const [leak, setLeak] = useState<LeakNotice | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<PolicyState>({ state: "loading" });
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
 
@@ -55,6 +65,21 @@ export function ChatPage({ masker, send }: { masker: Masker; send: typeof sendCh
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [draft, maskVersion, masker]);
+
+  useEffect(() => {
+    let live = true;
+    readPolicy().then(
+      (info) => live && setPolicy({ state: "ok", info, matches: masker.verified && modelMatches(info.modelSha256, masker.modelSha256) }),
+      (e: unknown) => {
+        if (!live) return;
+        if (e instanceof PolicyNotConfigured) setPolicy({ state: "unset" });
+        else setPolicy({ state: "error", message: e instanceof Error ? e.message : String(e) });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [masker, readPolicy]);
 
   const stale = previewFor !== draft;
   const canSend = draft.trim().length > 0 && !stale && !pending;
@@ -112,7 +137,7 @@ export function ChatPage({ masker, send }: { masker: Masker; send: typeof sendCh
         onNewChat={onNewChat}
       />
       <SeenPanel entries={entries} preview={preview} stale={stale} leak={leak} onMaskAlso={onMaskAlso} />
-      <ChainPanel turns={turns} maskedCount={maskedCount} />
+      <ChainPanel turns={turns} maskedCount={maskedCount} policy={policy} modelVerified={masker.verified} />
     </main>
   );
 }
