@@ -185,6 +185,7 @@ export function ChainPanel({ turns, maskedCount, policy, modelVerified, wallet =
               </a>{" "}
               · wallet says {recorded.shield}
             </p>
+            <p className="muted small">In the explorer, switch the network to Testnet (top right) to see it.</p>
             <Verdict shield={recorded.shield} read={read} />
             {read.state === "not_found" && (
               <p className="warn">

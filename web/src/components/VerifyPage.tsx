@@ -110,7 +110,8 @@ export function VerifyPage({ fetchTx = realFetchTx }: { fetchTx?: (hash: string)
                   <dd>
                     <a href={EXPLORER_TX + hash.trim().replace(/^0x/i, "").toUpperCase()} target="_blank" rel="noreferrer">
                       open transaction
-                    </a>
+                    </a>{" "}
+                    <span className="muted">(switch the explorer to Testnet)</span>
                   </dd>
                 </dl>
               </>
