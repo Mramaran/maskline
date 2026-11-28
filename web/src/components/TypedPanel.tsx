@@ -28,9 +28,13 @@ type Props = {
   pending: boolean;
   notice: string | null;
   onNewChat: () => void;
+  sendLabel: string;
+  step: string | null;
+  onRetry: (() => void) | null;
+  onDiscard: (() => void) | null;
 };
 
-export function TypedPanel({ entries, draft, onDraft, onSend, canSend, pending, notice, onNewChat }: Props) {
+export function TypedPanel({ entries, draft, onDraft, onSend, canSend, pending, notice, onNewChat, sendLabel, step, onRetry, onDiscard }: Props) {
   return (
     <section className="panel typed">
       <header>
@@ -80,11 +84,25 @@ export function TypedPanel({ entries, draft, onDraft, onSend, canSend, pending, 
           rows={4}
         />
         <div className="row">
-          <span className="hint">{notice ?? (pending ? "Waiting for the AI…" : "Restored on your device")}</span>
+          <span className="hint">{notice ?? step ?? "Restored on your device"}</span>
           <button type="submit" disabled={!canSend}>
-            Send
+            {sendLabel}
           </button>
         </div>
+        {(onRetry || onDiscard) && (
+          <div className="row">
+            {onRetry && (
+              <button type="button" onClick={onRetry} disabled={pending}>
+                Try again (already paid)
+              </button>
+            )}
+            {onDiscard && (
+              <button type="button" className="ghost" onClick={onDiscard} disabled={pending}>
+                Discard this question
+              </button>
+            )}
+          </div>
+        )}
       </form>
     </section>
   );
