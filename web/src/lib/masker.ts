@@ -1,5 +1,6 @@
 import { createRedactor, createVault } from "@newmean-ai/pii";
 import { addManual, applyManual, restoreManual, type ManualMap } from "./manualMask";
+import { placeholdersIn } from "./placeholders";
 
 export type Masker = {
   mask(text: string): Promise<{ masked: string; count: number }>;
@@ -9,10 +10,6 @@ export type Masker = {
   verified: boolean;
   reset(): void;
 };
-
-const PLACEHOLDER = /\[[A-Z_0-9]+_\d+\]/g;
-
-export const placeholdersIn = (text: string): string[] => text.match(PLACEHOLDER) ?? [];
 
 export async function createMasker(opts: { modelUrl?: string; fetch?: typeof fetch }): Promise<Masker> {
   const redactor = await createRedactor({
