@@ -8,6 +8,11 @@ function devApi(env: Record<string, string>): Plugin {
     name: "maskline-dev-api",
     apply: "serve",
     configureServer(server) {
+      server.middlewares.use("/api/config", async (_req, res) => {
+        const { configFromEnv } = await server.ssrLoadModule("/api/config.ts");
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify(configFromEnv(env)));
+      });
       server.middlewares.use("/api/chat", async (req, res) => {
         res.setHeader("content-type", "application/json");
         if (req.method !== "POST") {

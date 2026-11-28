@@ -1,7 +1,9 @@
 import { findLeaks } from "../shared/leakCheck";
+import { fetchTx } from "../src/lib/chain";
 import type { Turn } from "../src/lib/transcript";
 import { classify } from "./_jev";
 import { openRouterClient, RateLimited, type ModelClient } from "./_model";
+import { checkReceipt, type ReceiptError } from "./_receipt";
 import { pickModels, type Answer, type FreeModel } from "./_route";
 import freeModels from "./free-models.json";
 
@@ -13,8 +15,11 @@ export const LIMITS = { maxTurns: 40, maxChars: 4000 };
 export type ChatDeps = {
   model: ModelClient;
   classify: (turns: Turn[]) => Promise<Answer | null>;
+  verifyReceipt: (turns: Turn[], txHash: string) => Promise<{ ok: true } | { ok: false; error: ReceiptError }>;
   table: FreeModel[];
 };
+
+const TX_HASH = /^(0x)?[0-9a-fA-F]{64}$/;
 
 type Result = { status: number; json: unknown };
 
@@ -40,7 +45,8 @@ function log(fields: Record<string, unknown>) {
 
 export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result> {
   const turns = parseTurns(body);
-  if (!turns) {
+  const txHash = (body as { txHash?: unknown } | null)?.txHash;
+  if (!turns || typeof txHash !== "string" || !TX_HASH.test(txHash)) {
     log({ status: 400 });
     return { status: 400, json: { error: "bad_request" } };
   }
@@ -52,6 +58,12 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result>
       log({ ...size, status: 422, leaks: leaks.length });
       return { status: 422, json: { error: "leak", turn: i, leaks } };
     }
+  }
+
+  const paid = await deps.verifyReceipt(turns, txHash);
+  if (!paid.ok) {
+    log({ ...size, status: 402, receipt: paid.error });
+    return { status: 402, json: { error: paid.error } };
   }
 
   let answer: Answer | null = null;
@@ -87,7 +99,18 @@ export const DEFAULT_JEV_MODEL = "typesafe/jev-1.14";
 type Env = Record<string, string | undefined>;
 
 /** Wires the real OpenRouter clients from environment variables. No key: 503, nothing is called. */
-export async function chatFromEnv(body: unknown, env: Env, f: typeof fetch = globalThis.fetch): Promise<Result> {
+export const DEFAULT_SERVICE_ADDRESS = "qor19yz9xyqmjf3cwmnxxw8c8300ymtufwra8pz90d";
+export const DEFAULT_PRICE_UQOR = "100000";
+const RECEIPT_MAX_AGE_MS = 15 * 60 * 1000;
+const DEFAULT_REST = "https://api-testnet.qore.host";
+
+export async function chatFromEnv(
+  body: unknown,
+  env: Env,
+  f: typeof fetch = globalThis.fetch,
+  nowMs: number = Date.now(),
+  retryDelayMs = 1000,
+): Promise<Result> {
   const key = env.OPENROUTER_API_KEY?.trim();
   if (!key) {
     log({ status: 503, reason: "not_configured" });
@@ -97,6 +120,11 @@ export async function chatFromEnv(body: unknown, env: Env, f: typeof fetch = glo
   return handleChat(body, {
     model: openRouterClient({ key, fetch: f, referer: env.APP_URL }),
     classify: (turns) => classify(turns, { key, model: jevModel, fetch: f }),
+    verifyReceipt: async (turns, txHash) => {
+      const tx = await fetchTx(txHash, { tries: 4, delayMs: retryDelayMs, fetch: f, rest: env.QORE_REST_URL?.trim() || DEFAULT_REST });
+      const r = await checkReceipt(tx, turns, receiptConfigFromEnv(env), nowMs);
+      return r.ok ? { ok: true } : r;
+    },
     table: freeModels.models as FreeModel[],
   });
 }
@@ -113,4 +141,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   const r = await chatFromEnv(req.body, process.env);
   res.status(r.status).json(r.json);
+}
+
+export function receiptConfigFromEnv(env: Env) {
+  const price = env.PRICE_UQOR?.trim() || DEFAULT_PRICE_UQOR;
+  return {
+    serviceAddress: env.MASKLINE_SERVICE_ADDRESS?.trim() || DEFAULT_SERVICE_ADDRESS,
+    priceUqor: BigInt(/^[0-9]+$/.test(price) ? price : DEFAULT_PRICE_UQOR),
+    maxAgeMs: RECEIPT_MAX_AGE_MS,
+  };
 }

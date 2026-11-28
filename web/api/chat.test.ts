@@ -2,12 +2,16 @@ import { expect, test } from "vitest";
 import { handleChat } from "./chat";
 import { RateLimited } from "./_model";
 import type { FreeModel } from "./_route";
+import fixture from "../test/fixtures/tx-hybrid.json";
+import { buildMemoV2, transcriptHash } from "../src/lib/transcript";
 
-const ok = { turns: [{ role: "user", masked: "Hi, I'm [PERSON_1]" }] };
+const TX = "a".repeat(64);
+const ok = { turns: [{ role: "user", masked: "Hi, I'm [PERSON_1]" }], txHash: TX };
 const table: FreeModel[] = [{ id: "a:free", quality: 3, tasks: ["chat"] }];
 const deps = (over: Partial<Parameters<typeof handleChat>[1]> = {}): Parameters<typeof handleChat>[1] => ({
   model: async () => ({ text: "Hello [PERSON_1]", model: "a:free" }),
   classify: async () => ({ task: "chat" as const, difficulty: 2 as const }),
+  verifyReceipt: async () => ({ ok: true as const }),
   table, ...over,
 });
 test("forwards masked turns and returns reply, model and route", async () => {
@@ -19,14 +23,14 @@ test("forwards masked turns and returns reply, model and route", async () => {
 });
 test("refuses a leak and calls neither Jev nor the model", async () => {
   let called = 0;
-  const r = await handleChat({ turns: [{ role: "user", masked: "mail kim@example.com" }] }, deps({ classify: async () => { called++; return null; }, model: async () => { called++; return { text: "", model: "" }; } }));
+  const r = await handleChat({ turns: [{ role: "user", masked: "mail kim@example.com" }], txHash: TX }, deps({ classify: async () => { called++; return null; }, model: async () => { called++; return { text: "", model: "" }; } }));
   expect(r.status).toBe(422); expect((r.json as any).leaks[0].kind).toBe("email"); expect(called).toBe(0);
 });
 test("Jev failing still answers on the default route", async () => {
   const r = await handleChat(ok, deps({ classify: async () => { throw new Error("down"); } }));
   expect(r.status).toBe(200); expect((r.json as any).route.classifier).toBe("default");
 });
-test.each([null, {}, { turns: [] }, { turns: [{ role: "assistant", masked: "x" }] }, { turns: [{ role: "user", masked: "" }] }, { turns: [{ role: "user", masked: "x".repeat(4001) }] }, { turns: Array(41).fill({ role: "user", masked: "x" }) }])("bad request %#", async (b) => {
+test.each([null, {}, { turns: [], txHash: TX }, { turns: [{ role: "assistant", masked: "x" }], txHash: TX }, { turns: [{ role: "user", masked: "" }], txHash: TX }, { turns: [{ role: "user", masked: "x".repeat(4001) }], txHash: TX }, { turns: Array(41).fill({ role: "user", masked: "x" }), txHash: TX }])("bad request %#", async (b) => {
   expect((await handleChat(b, deps())).status).toBe(400);
 });
 test("a model error becomes 502", async () => { expect((await handleChat(ok, deps({ model: async () => { throw new Error("x"); } }))).status).toBe(502); });
@@ -40,18 +44,53 @@ test("without OPENROUTER_API_KEY the endpoint says not_configured and calls noth
   expect(r).toEqual({ status: 503, json: { error: "not_configured" } });
   expect(called).toBe(false);
 });
-test("with a key, Jev and the model are called with the table's models", async () => {
+// A paid copy of the real transaction for the given turns (see _receipt.test.ts).
+async function paidTx(turns: { role: "user" | "assistant"; masked: string }[]) {
+  const t = structuredClone(fixture) as any;
+  t.tx.body.messages[0].to_address = "qor19yz9xyqmjf3cwmnxxw8c8300ymtufwra8pz90d";
+  t.tx.body.messages[0].amount = [{ denom: "uqor", amount: "100000" }];
+  t.tx.body.memo = buildMemoV2({ hash: await transcriptHash(turns), policy: 1, turns: turns.length, masked: 1 });
+  return t;
+}
+const NOW = Date.parse("2026-11-28T14:50:00Z");
+test("with a key, the receipt is read, then Jev and the model are called", async () => {
   const { chatFromEnv } = await import("./chat");
   const urls: string[] = [];
+  const tx = await paidTx(ok.turns as any);
+  let txReads = 0;
   const f = (async (u: unknown, i?: RequestInit) => {
     urls.push(String(u));
+    if (String(u).includes("/cosmos/tx/")) return ++txReads === 1 ? new Response("", { status: 404 }) : Response.json(tx);
     if (String(u).includes("decisions")) return Response.json({ answers: { task: { choice: "chat" }, difficulty: { score: 0 } } });
     const body = JSON.parse(String(i!.body));
     return Response.json({ model: body.models[0], choices: [{ message: { content: "Hello [PERSON_1]" } }] });
   }) as typeof fetch;
-  const r = await chatFromEnv(ok, { OPENROUTER_API_KEY: "k" }, f);
+  const r = await chatFromEnv(ok, { OPENROUTER_API_KEY: "k" }, f, NOW, 0);
   expect(r.status).toBe(200);
   expect((r.json as any).route).toEqual({ task: "chat", difficulty: 1, classifier: "jev" });
-  expect((r.json as any).model).toMatch(/:free$/);
-  expect(urls).toEqual(["https://openrouter.ai/api/alpha/decisions", "https://openrouter.ai/api/v1/chat/completions"]);
+  expect(txReads).toBe(2);
+  expect(urls.filter((u) => u.includes("/cosmos/tx/"))[0]).toBe(`https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/${TX.toUpperCase()}`);
+  expect(urls.slice(-2)).toEqual(["https://openrouter.ai/api/alpha/decisions", "https://openrouter.ai/api/v1/chat/completions"]);
+});
+test("with a key, an unpaid receipt is 402 and nothing else is called", async () => {
+  const { chatFromEnv } = await import("./chat");
+  const tx = await paidTx(ok.turns as any); tx.tx.body.messages[0].amount[0].amount = "1";
+  const urls: string[] = [];
+  const f = (async (u: unknown) => { urls.push(String(u)); return Response.json(tx); }) as typeof fetch;
+  expect(await chatFromEnv(ok, { OPENROUTER_API_KEY: "k" }, f, NOW, 0)).toEqual({ status: 402, json: { error: "not_paid" } });
+  expect(urls.every((u) => u.includes("/cosmos/tx/"))).toBe(true);
+});
+test("a missing or malformed txHash is 400", async () => {
+  expect((await handleChat({ turns: ok.turns }, deps())).status).toBe(400);
+  expect((await handleChat({ ...ok, txHash: "xyz" }, deps())).status).toBe(400);
+});
+test("a failed receipt check is 402 and calls neither Jev nor the model", async () => {
+  let called = 0;
+  const r = await handleChat(ok, deps({ verifyReceipt: async () => ({ ok: false, error: "not_paid" }), classify: async () => { called++; return null; }, model: async () => { called++; return { text: "", model: "" }; } }));
+  expect(r).toEqual({ status: 402, json: { error: "not_paid" } }); expect(called).toBe(0);
+});
+test("a leak is refused before the receipt is checked", async () => {
+  let checked = false;
+  await handleChat({ turns: [{ role: "user", masked: "mail kim@example.com" }], txHash: TX }, deps({ verifyReceipt: async () => { checked = true; return { ok: true }; } }));
+  expect(checked).toBe(false);
 });
