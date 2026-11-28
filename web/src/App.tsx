@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChatPage } from "./components/ChatPage";
+import { VerifyPage } from "./components/VerifyPage";
 import { sendChat } from "./lib/api";
 import { createMasker, type Masker } from "./lib/masker";
 
@@ -48,7 +49,7 @@ export function App(): JSX.Element {
           </a>
         </nav>
       </header>
-      {onVerify ? <p className="status">The verify page is not built yet.</p> : <ChatLoader />}
+      {onVerify ? <VerifyPage /> : <ChatLoader />}
     </div>
   );
 }
