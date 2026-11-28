@@ -31,3 +31,12 @@ test("placeholder-like text the user typed is escaped, as the library's redact d
   expect(masked).not.toContain("[PERSON_7]");
   expect(masked).toContain("PERSON_7]");
 }, 120_000);
+
+test("remask applies known values without the model, and leaves masked text as it is", async () => {
+  const m = await createMasker({});
+  const { masked } = await m.mask("Call Priya Raman");
+  const again = m.remask("Priya Raman was here");
+  expect(again).not.toContain("Priya Raman");
+  expect(m.remask(masked)).toBe(masked);
+  expect(m.remask(again)).toBe(again);
+}, 120_000);

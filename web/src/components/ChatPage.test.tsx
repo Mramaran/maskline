@@ -19,6 +19,7 @@ const fakeMasker: Masker = {
     return { masked, count: masked.includes("[PERSON_1]") ? 1 : 0 };
   },
   maskAlso: () => {},
+  remask: (text) => text.split("Asha Rao").join("[PERSON_1]"),
   restore: (text) => ({ text: text.split("[PERSON_1]").join("Asha Rao"), unrestored: [] }),
   modelSha256: SHA,
   verified: true,

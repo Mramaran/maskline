@@ -10,20 +10,22 @@ const sameSpans = (x: Span[], y: Span[]) => x.length === y.length && x.every((s,
  * path cannot take corrected spans. Known values join the spans, the found values are numbered in the vault, and the
  * vault is asked again until no new occurrence turns up (a repeated name the model missed the second time).
  */
-function redactSpans(text: string, found: Span[], vault: Vault): string {
+function redactSpans(text: string, found: Span[], vault: Vault, keep?: ReadonlySet<string>): string {
   let spans = withVaultSpans(text, found, vault);
-  let out = applyRedaction(text, spans, { vault });
+  let out = applyRedaction(text, spans, { vault, keep });
   for (;;) {
     const next = withVaultSpans(text, spans, vault);
     if (sameSpans(next, spans)) return out;
     spans = next;
-    out = applyRedaction(text, spans, { vault });
+    out = applyRedaction(text, spans, { vault, keep });
   }
 }
 
 export type Masker = {
   mask(text: string): Promise<{ masked: string; count: number }>;
   maskAlso(value: string): void;
+  /** Applies only what the vault and the hand-masked values already know; no model call. Safe on masked text. */
+  remask(text: string): string;
   restore(text: string): { text: string; unrestored: string[] };
   modelSha256: string;
   verified: boolean;
@@ -49,6 +51,10 @@ export async function createMasker(opts: { modelUrl?: string; fetch?: typeof fet
     },
     maskAlso(value) {
       manual = addManual(manual, value);
+    },
+    // Placeholders already in the text are kept as they are; without `keep` the library would escape them.
+    remask(text) {
+      return applyManual(redactSpans(text, [], vault, new Set(placeholdersIn(text))), manual);
     },
     restore(text) {
       const restored = vault.restore(restoreManual(text, manual));
