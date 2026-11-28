@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { pickModels, type FreeModel } from "./_route";
+import { maxTotalCharsFor, pickModels, type FreeModel } from "./_route";
 
 const table: FreeModel[] = [
   { id: "small:free", quality: 2, tasks: ["chat", "rewrite"] },
@@ -20,3 +20,14 @@ test("a task no model lists falls back to the whole table", () => {
   expect(pickModels(table.filter(m => m.id !== "big:free"), { task: "reasoning", difficulty: 5 }).models).toEqual(["coder:free", "mid:free", "small:free"]);
 });
 test("empty table gives no models", () => { expect(pickModels([], null).models).toEqual([]); });
+
+test("models whose input limit is below the conversation size are left out", () => {
+  expect(pickModels([{ id: "small", quality: 5, tasks: ["chat"], maxInputChars: 100 }, { id: "big", quality: 1, tasks: ["chat"] }], null, 500).models).toEqual(["big"]);
+  expect(pickModels([{ id: "small", quality: 5, tasks: ["chat"], maxInputChars: 100 }, { id: "big", quality: 1, tasks: ["chat"] }], null).models).toEqual(["small", "big"]);
+});
+test("the conversation limit is the second-largest model input limit", () => {
+  expect(maxTotalCharsFor([{ id: "a", quality: 1, tasks: [], maxInputChars: 120000 }, { id: "b", quality: 1, tasks: [] }, { id: "c", quality: 1, tasks: [], maxInputChars: 60000 }])).toBe(120000);
+  expect(maxTotalCharsFor([{ id: "a", quality: 1, tasks: [] }])).toBe(250000);
+  expect(maxTotalCharsFor([{ id: "a", quality: 1, tasks: [] }, { id: "b", quality: 1, tasks: [] }])).toBe(250000);
+  expect(maxTotalCharsFor([{ id: "a", quality: 1, tasks: [], maxInputChars: 900000 }, { id: "b", quality: 1, tasks: [], maxInputChars: 800000 }])).toBe(250000);
+});

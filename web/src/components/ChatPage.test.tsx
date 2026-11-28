@@ -26,7 +26,7 @@ const fakeMasker: Masker = {
   reset: () => {},
 };
 const policyInfo = (sha: string) => async () => ({ id: 1, library: "x", modelSize: "medium", modelSha256: sha, labels: "PERSON" });
-const config = async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: true });
+const config = async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: true, maxChars: 60000, maxTotalChars: 250000 });
 const wallet = (over: Partial<{ connect: any; payQuestion: any }> = {}) => ({
   connect: vi.fn().mockResolvedValue({ address: "qor1abc" }),
   payQuestion: vi.fn().mockResolvedValue({ txHash: TX, code: 0, shield: "shielded" }),
@@ -96,7 +96,7 @@ test("a model mismatch is refused before payment", async () => {
 });
 test("a server without an AI key is refused before payment", async () => {
   const w = wallet();
-  page({ wallet: w, getConfig: async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: false }) });
+  page({ wallet: w, getConfig: async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: false, maxChars: 60000, maxTotalChars: 250000 }) });
   await connectAndType("hello");
   await userEvent.click(sendButton());
   await screen.findByText("The AI is not configured on this server.");

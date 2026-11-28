@@ -1,17 +1,17 @@
 import { findLeaks } from "../shared/leakCheck";
+import { LIMITS } from "../shared/limits";
 import { fetchTx } from "../src/lib/chain";
 import type { Turn } from "../src/lib/transcript";
 import { classify } from "./_jev";
 import { openRouterClient, RateLimited, type ModelClient } from "./_model";
 import { checkReceipt, type ReceiptError } from "./_receipt";
-import { pickModels, type Answer, type FreeModel } from "./_route";
+import { maxTotalCharsFor, pickModels, type Answer, type FreeModel } from "./_route";
 import freeModels from "./free-models.json";
 
 export const SYSTEM_PROMPT =
   "You are a helpful assistant. Text in square brackets with a label and a number, such as [PERSON_n], stands for a value hidden from you. Copy it exactly as written, brackets included, wherever you refer to it. Never guess what a hidden value is.";
 
-/** maxChars limits what the user typed; AI replies (up to 1,500 tokens) get their own, larger limit. */
-export const LIMITS = { maxTurns: 40, maxChars: 4000, maxAssistantChars: 16000 };
+export { LIMITS };
 
 export type ChatDeps = {
   model: ModelClient;
@@ -24,7 +24,8 @@ const TX_HASH = /^(0x)?[0-9a-fA-F]{64}$/;
 
 type Result = { status: number; json: unknown };
 
-function parseTurns(body: unknown): Turn[] | null {
+/** User messages (file + question) up to `LIMITS.maxChars`, replies up to `maxAssistantChars`, all together up to `maxTotalChars`. */
+function parseTurns(body: unknown, maxTotalChars: number): Turn[] | null {
   if (typeof body !== "object" || body === null) return null;
   const turns = (body as { turns?: unknown }).turns;
   if (!Array.isArray(turns) || turns.length < 1 || turns.length > LIMITS.maxTurns) return null;
@@ -37,6 +38,7 @@ function parseTurns(body: unknown): Turn[] | null {
     if (typeof masked !== "string" || masked.length === 0 || masked.length > max) return null;
     out.push({ role, masked });
   }
+  if (out.reduce((n, t) => n + t.masked.length, 0) > maxTotalChars) return null;
   return out[out.length - 1].role === "user" ? out : null;
 }
 
@@ -46,7 +48,7 @@ function log(fields: Record<string, unknown>) {
 }
 
 export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result> {
-  const turns = parseTurns(body);
+  const turns = parseTurns(body, maxTotalCharsFor(deps.table));
   const txHash = (body as { txHash?: unknown } | null)?.txHash;
   if (!turns || typeof txHash !== "string" || !TX_HASH.test(txHash)) {
     log({ status: 400 });
@@ -76,7 +78,7 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result>
   } catch {
     answer = null;
   }
-  const route = pickModels(deps.table, answer);
+  const route = pickModels(deps.table, answer, size.chars);
   const routeInfo = { task: route.task, difficulty: route.difficulty, classifier: route.classifier };
   if (route.models.length === 0) {
     log({ ...size, ...routeInfo, status: 503 });

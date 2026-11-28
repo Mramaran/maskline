@@ -30,7 +30,7 @@ test("Jev failing still answers on the default route", async () => {
   const r = await handleChat(ok, deps({ classify: async () => { throw new Error("down"); } }));
   expect(r.status).toBe(200); expect((r.json as any).route.classifier).toBe("default");
 });
-test.each([null, {}, { turns: [], txHash: TX }, { turns: [{ role: "assistant", masked: "x" }], txHash: TX }, { turns: [{ role: "user", masked: "" }], txHash: TX }, { turns: [{ role: "user", masked: "x".repeat(4001) }], txHash: TX }, { turns: Array(41).fill({ role: "user", masked: "x" }), txHash: TX }])("bad request %#", async (b) => {
+test.each([null, {}, { turns: [], txHash: TX }, { turns: [{ role: "assistant", masked: "x" }], txHash: TX }, { turns: [{ role: "user", masked: "" }], txHash: TX }, { turns: [{ role: "user", masked: "x".repeat(60_001) }], txHash: TX }, { turns: Array(41).fill({ role: "user", masked: "x" }), txHash: TX }])("bad request %#", async (b) => {
   expect((await handleChat(b, deps())).status).toBe(400);
 });
 test("a model error becomes 502", async () => { expect((await handleChat(ok, deps({ model: async () => { throw new Error("x"); } }))).status).toBe(502); });
@@ -102,4 +102,52 @@ test("a long AI reply earlier in the conversation is accepted", async () => {
 test("a pattern inside an AI reply is not a leak; only the user's messages are checked", async () => {
   const r = await handleChat({ turns: [{ role: "user", masked: "q" }, { role: "assistant", masked: "Write to support@example.com or call 1234567890" }, { role: "user", masked: "thanks" }], txHash: TX }, deps());
   expect(r.status).toBe(200);
+});
+
+/** n characters of short words: the leak check is slow on long runs without spaces, which real text does not have. */
+const text = (n: number) => "x ".repeat(Math.ceil(n / 2)).slice(0, n);
+test("a user message of 60,000 characters is accepted; 60,001 is refused before the receipt is read", async () => {
+  expect((await handleChat({ turns: [{ role: "user", masked: text(60_000) }], txHash: TX }, deps())).status).toBe(200);
+  let read = 0;
+  const r = await handleChat({ turns: [{ role: "user", masked: text(60_001) }], txHash: TX }, deps({ verifyReceipt: async () => { read++; return { ok: true as const }; } }));
+  expect(r.status).toBe(400);
+  expect(read).toBe(0);
+});
+test("a conversation over 250,000 characters is refused before the receipt is read", async () => {
+  const legal = [
+    { role: "user", masked: text(60_000) }, { role: "assistant", masked: text(16_000) },
+    { role: "user", masked: text(60_000) }, { role: "assistant", masked: text(16_000) },
+    { role: "user", masked: text(60_000) }, { role: "assistant", masked: text(16_000) },
+    { role: "user", masked: text(22_001) },
+  ];
+  expect(legal.reduce((n, t) => n + t.masked.length, 0)).toBe(250_001);
+  let read = 0;
+  const r = await handleChat({ turns: legal, txHash: TX }, deps({ verifyReceipt: async () => { read++; return { ok: true as const }; } }));
+  expect(r.status).toBe(400);
+  expect(read).toBe(0);
+  legal[6].masked = text(22_000);
+  expect((await handleChat({ turns: legal, txHash: TX }, deps())).status).toBe(200);
+});
+test("the conversation limit follows the second-largest model input limit", async () => {
+  const small: FreeModel[] = [
+    { id: "a", quality: 5, tasks: ["chat"], maxInputChars: 1000 },
+    { id: "b", quality: 4, tasks: ["chat"], maxInputChars: 1000 },
+    { id: "c", quality: 3, tasks: ["chat"] },
+  ];
+  let read = 0;
+  const r = await handleChat({ turns: [{ role: "user", masked: text(1500) }], txHash: TX }, deps({ table: small, verifyReceipt: async () => { read++; return { ok: true as const }; } }));
+  expect(r.status).toBe(400);
+  expect(read).toBe(0);
+});
+test("models whose input limit is below the conversation size are not asked", async () => {
+  const mixed: FreeModel[] = [
+    { id: "small", quality: 5, tasks: ["chat"], maxInputChars: 100 },
+    { id: "big", quality: 3, tasks: ["chat"] },
+    { id: "big2", quality: 2, tasks: ["chat"] },
+  ];
+  const seen: string[][] = [];
+  const r = await handleChat({ turns: [{ role: "user", masked: text(500) }], txHash: TX }, deps({ table: mixed, model: async (_s, _t, m) => { seen.push(m); return { text: "ok", model: m[0] }; } }));
+  expect(r.status).toBe(200);
+  expect(seen[0]).not.toContain("small");
+  expect(seen[0]).toHaveLength(2);
 });

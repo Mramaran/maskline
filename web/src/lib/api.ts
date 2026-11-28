@@ -7,14 +7,20 @@ export type ChatReply = { reply: string; model?: string; route?: RouteInfo };
 export type ChatLeak = { error: "leak"; turn: number; leaks: Leak[] };
 export type ChatReceiptError = { error: ReceiptError };
 export type ChatResult = ChatReply | ChatLeak | ChatReceiptError | { error: string };
-export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean };
+export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean; maxChars: number; maxTotalChars: number };
 
 export async function getConfig(): Promise<PublicConfig | null> {
   try {
     const res = await fetch("/api/config");
     if (!res.ok) return null;
     const j = (await res.json()) as Partial<PublicConfig>;
-    return typeof j.serviceAddress === "string" && typeof j.priceUqor === "string" && typeof j.chatReady === "boolean" ? (j as PublicConfig) : null;
+    return typeof j.serviceAddress === "string" &&
+      typeof j.priceUqor === "string" &&
+      typeof j.chatReady === "boolean" &&
+      typeof j.maxChars === "number" &&
+      typeof j.maxTotalChars === "number"
+      ? (j as PublicConfig)
+      : null;
   } catch {
     return null;
   }
