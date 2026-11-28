@@ -1,0 +1,7 @@
+{
+  "source": "Read from @newmean-ai/pii 1.7.2 on 2026-11-28: createRedactor({ size: \"medium\", verify: true }).info (model 1.1.0, variant q4e, onnx/model_q4e.onnx) and LABELS.",
+  "maskLibrary": "@newmean-ai/pii 1.7.2 (model 1.1.0, q4e)",
+  "modelSize": "medium",
+  "modelSha256": "0xa84ba05d2e98e51c6d1a10cc898285862e98c02e1c5604f0a1be0e367e46c6ad",
+  "labels": "PERSON,PERSON_L2,EMAIL,PHONE,ADDRESS,ID_NUMBER,FINANCIAL,ORG,USERNAME,URL,URL_L2,DATE_OF_BIRTH,SECRET"
+}
