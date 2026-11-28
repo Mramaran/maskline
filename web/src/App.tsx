@@ -37,9 +37,9 @@ export function App(): JSX.Element {
     <div className="app">
       <header className="top">
         <a className="brand" href="/">
-          Maskline
+          maskline
         </a>
-        <span className="tagline">Personal data is masked in your browser before any AI sees it.</span>
+        <span className="tagline">Your privacy buddy for AI, paid per question on QoreChain</span>
         <nav>
           <a href="/" aria-current={onVerify ? undefined : "page"}>
             Chat

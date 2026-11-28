@@ -7,15 +7,19 @@ import { placeholdersIn } from "../lib/placeholders";
 import { modelMatches, PolicyNotConfigured, readCurrentPolicy, type MaskPolicyInfo } from "../lib/policy";
 import { connect, payQuestion, WalletError, type WalletErrorReason } from "../lib/qorex";
 import { buildMemoV2, transcriptHash, type Turn } from "../lib/transcript";
-import { ChainPanel, type ReceiptRow } from "./ChainPanel";
-import { SeenPanel } from "./SeenPanel";
-import { TypedPanel } from "./TypedPanel";
+import { downloadTranscript, type ReceiptRow } from "../lib/receipts";
+import { Composer } from "./Composer";
+import type { Mood } from "./Raccoon";
+import { StatusBar, type View } from "./StatusBar";
+import { Thread } from "./Thread";
 
 export type Entry = {
   role: Turn["role"];
   real: string;
   masked: string;
   unrestored: string[];
+  /** Real value for each placeholder in `masked` that this browser can restore. */
+  values: Record<string, string>;
   model?: string;
   route?: RouteInfo;
 };
@@ -34,6 +38,7 @@ type Step = "approve" | "chain" | "ai";
 type Paid = { next: Turn[]; userEntry: Entry; txHash: string; pqcSigBytes: number | null };
 
 const DEBOUNCE_MS = 300;
+const PAID_MOOD_MS = 2500;
 const MAX_TURNS = 40;
 const MAX_CHARS = 4000;
 
@@ -94,11 +99,19 @@ export function ChatPage({
   const [walletMessage, setWalletMessage] = useState<string | null>(null);
   const [receipts, setReceipts] = useState<ReceiptRow[]>([]);
   const [paid, setPaid] = useState<Paid | null>(null);
+  const [view, setView] = useState<View>("yours");
+  const [justPaid, setJustPaid] = useState(false);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
 
   const turns: Turn[] = useMemo(() => entries.map((e) => ({ role: e.role, masked: e.masked })), [entries]);
-  const maskedCount = useMemo(() => new Set(turns.flatMap((t) => placeholdersIn(t.masked))).size, [turns]);
+  const stayed = useMemo(() => new Set(turns.filter((t) => t.role === "user").flatMap((t) => placeholdersIn(t.masked))).size, [turns]);
+
+  useEffect(() => {
+    if (!justPaid) return;
+    const t = setTimeout(() => setJustPaid(false), PAID_MOOD_MS);
+    return () => clearTimeout(t);
+  }, [justPaid]);
 
   useEffect(() => {
     const text = draft;
@@ -136,8 +149,25 @@ export function ChatPage({
     };
   }, [masker, readPolicy, getConfig]);
 
+  function valuesFor(masked: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const ph of new Set(placeholdersIn(masked))) {
+      const r = masker.restore(ph);
+      if (r.unrestored.length === 0) out[ph] = r.text;
+    }
+    return out;
+  }
+
   const busy = step !== null;
   const stale = previewFor !== draft;
+  const masking = stale && draft.trim().length > 0;
+  const mood: Mood = leak ? "leak" : masking || step === "approve" || step === "chain" ? "masking" : justPaid ? "paid" : "idle";
+
+  useEffect(() => {
+    const doing = masking ? "masking…" : step ? STEP_TEXT[step].replace(/…$/, "").toLowerCase() + "…" : null;
+    document.title = doing ? `maskline · ${doing}` : "maskline";
+  }, [masking, step]);
+  useEffect(() => () => void (document.title = "maskline"), []);
   const canSend = !!address && draft.trim().length > 0 && !stale && !busy && !paid;
 
   async function onConnect() {
@@ -170,9 +200,10 @@ export function ChatPage({
       const r = await send(p.next, p.txHash);
       if (isReply(r)) {
         const { text, unrestored } = masker.restore(r.reply);
-        const aiEntry: Entry = { role: "assistant", real: text, masked: r.reply, unrestored, model: r.model, route: r.route };
+        const aiEntry: Entry = { role: "assistant", real: text, masked: r.reply, unrestored, values: valuesFor(r.reply), model: r.model, route: r.route };
         setEntries((prev) => [...prev, p.userEntry, aiEntry]);
         setReceipts((prev) => [...prev, { txHash: p.txHash, turns: p.next.length, pqcSigBytes: p.pqcSigBytes }]);
+        setJustPaid(true);
         setDraft("");
         setPaid(null);
       } else if (isLeak(r)) {
@@ -197,7 +228,7 @@ export function ChatPage({
     const leaks = findLeaks(preview);
     if (leaks.length > 0) return setLeak({ text: preview, leaks });
 
-    const userEntry: Entry = { role: "user", real: draft, masked: preview, unrestored: [] };
+    const userEntry: Entry = { role: "user", real: draft, masked: preview, unrestored: [], values: valuesFor(preview) };
     setStep("approve");
     try {
       const memo = buildMemoV2({
@@ -239,32 +270,51 @@ export function ChatPage({
 
   return (
     <main className="chat">
-      <TypedPanel
-        entries={entries}
-        draft={draft}
-        onDraft={setDraft}
-        onSend={onSend}
-        canSend={canSend}
-        pending={busy}
-        notice={notice}
-        onNewChat={onNewChat}
-        sendLabel={address ? "Pay & send" : "Connect QoreX to send"}
-        step={step ? STEP_TEXT[step] : null}
-        onRetry={paid ? () => void ask(paid) : null}
-        onDiscard={paid ? () => (setPaid(null), setNotice(null)) : null}
-      />
-      <SeenPanel entries={entries} preview={preview} stale={stale} leak={leak} onMaskAlso={onMaskAlso} />
-      <ChainPanel
-        turns={turns}
-        maskedCount={maskedCount}
+      <StatusBar
+        mood={mood}
+        stayed={stayed}
+        view={view}
+        onView={setView}
         policy={policy}
         modelVerified={masker.verified}
+        config={config}
         address={address}
         onConnect={onConnect}
         connecting={connecting}
         walletMessage={walletMessage}
-        config={config}
-        receipts={receipts}
+        onNewChat={onNewChat}
+        busy={busy}
+      />
+      <Thread entries={entries} receipts={receipts} view={view} config={config} />
+      {receipts.length > 0 && (
+        <footer className="thread-foot">
+          <span>
+            {receipts.length} paid {receipts.length === 1 ? "question" : "questions"}, each hybrid-signed and checked by the server. In the explorer,
+            switch the network to Testnet.
+          </span>
+          <button type="button" className="quiet" onClick={() => downloadTranscript(turns, receipts)}>
+            Download transcript
+          </button>
+        </footer>
+      )}
+      <Composer
+        draft={draft}
+        onDraft={setDraft}
+        preview={preview}
+        stale={stale}
+        leak={leak}
+        onMaskAlso={onMaskAlso}
+        onSend={onSend}
+        canSend={canSend}
+        pending={busy}
+        sendLabel="Pay and send"
+        onConnect={address ? null : onConnect}
+        connecting={connecting}
+        status={notice ?? (step ? STEP_TEXT[step] : null)}
+        isNotice={notice !== null}
+        working={busy}
+        onRetry={paid ? () => void ask(paid) : null}
+        onDiscard={paid ? () => (setPaid(null), setNotice(null)) : null}
       />
     </main>
   );

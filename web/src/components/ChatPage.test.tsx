@@ -34,19 +34,25 @@ const wallet = (over: Partial<{ connect: any; payQuestion: any }> = {}) => ({
 type Over = Partial<Parameters<typeof ChatPage>[0]>;
 const page = (over: Over = {}) =>
   render(<ChatPage masker={fakeMasker} send={vi.fn()} readPolicy={policyInfo(`0x${SHA}`)} wallet={wallet()} fetchTx={async () => tx} getConfig={config} {...over} />);
+const answer = (text: string) => screen.findByText((_, el) => !!el?.classList.contains("answer") && el.textContent === text);
 const sendButton = () => screen.getByRole("button", { name: /send/i });
 
 async function connectAndType(text: string) {
   await userEvent.click(screen.getByRole("button", { name: "Connect QoreX" }));
-  await screen.findByRole("button", { name: "Pay & send" });
+  await screen.findByRole("button", { name: "Pay and send" });
   await userEvent.type(screen.getByRole("textbox"), text);
   await waitFor(() => expect(sendButton()).toBeEnabled());
 }
 
-test("Send needs a wallet", async () => {
-  page();
+test("Send needs a wallet, and the send button connects one", async () => {
+  const w = wallet();
+  page({ wallet: w });
   await userEvent.type(screen.getByRole("textbox"), "hello");
-  expect(screen.getByRole("button", { name: "Connect QoreX to send" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Pay and send" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Connect QoreX to send" }));
+  expect(w.connect).toHaveBeenCalledTimes(1);
+  expect(w.payQuestion).not.toHaveBeenCalled();
+  await screen.findByRole("button", { name: "Pay and send" });
 });
 test("pays, then sends only masked text with the tx hash, and lists the receipt", async () => {
   const w = wallet();
@@ -54,7 +60,7 @@ test("pays, then sends only masked text with the tx hash, and lists the receipt"
   page({ wallet: w, send });
   await connectAndType("I'm Asha Rao");
   await userEvent.click(sendButton());
-  await screen.findByText(/Sorry, Asha Rao\./);
+  await answer("Sorry, Asha Rao.");
   const [from, to, amount, memo] = w.payQuestion.mock.calls[0];
   expect([from, to, amount]).toEqual(["qor1abc", "qor1svc", "100000"]);
   const turns = [{ role: "user", masked: "I'm [PERSON_1]" }];
@@ -66,9 +72,9 @@ test("pays, then sends only masked text with the tx hash, and lists the receipt"
 test("Send is disabled for whitespace", async () => {
   page();
   await userEvent.click(screen.getByRole("button", { name: "Connect QoreX" }));
-  await screen.findByRole("button", { name: "Pay & send" });
+  await screen.findByRole("button", { name: "Pay and send" });
   await userEvent.type(screen.getByRole("textbox"), "   ");
-  expect(screen.getByRole("button", { name: "Pay & send" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Pay and send" })).toBeDisabled();
 });
 test("a leak is refused before payment", async () => {
   const w = wallet();
@@ -102,7 +108,7 @@ test("a failed answer can be retried without paying again", async () => {
   await connectAndType("hello");
   await userEvent.click(sendButton());
   await userEvent.click(await screen.findByRole("button", { name: "Try again (already paid)" }));
-  await screen.findByText("AI: ok");
+  await answer("ok");
   expect(w.payQuestion).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[1][1]).toBe(TX);
@@ -118,5 +124,59 @@ test("declining in QoreX keeps the draft", async () => {
 });
 test("shows a policy match when the loaded model's hash equals the on-chain one", async () => {
   page({ readPolicy: policyInfo(`0x${SHA.toUpperCase()}`) });
-  await screen.findByText("Model matches policy");
+  await screen.findByText("Model matches policy #1");
+});
+test("AI's view shows exactly the placeholders that were sent", async () => {
+  page({ send: vi.fn().mockResolvedValue({ reply: "Hello [PERSON_1]." }) });
+  await connectAndType("I'm Asha Rao");
+  await userEvent.click(sendButton());
+  await answer("Hello Asha Rao.");
+  await userEvent.click(screen.getByRole("button", { name: "AI's view" }));
+  expect(screen.getByRole("button", { name: "AI's view" })).toHaveAttribute("aria-pressed", "true");
+  expect(document.querySelector(".thread")?.textContent).not.toContain("Asha");
+  expect(screen.getAllByText("[PERSON_1]")).toHaveLength(2);
+});
+test("the receipt line sits between the question and its answer", async () => {
+  page({ send: vi.fn().mockResolvedValue({ reply: "ok" }) });
+  await connectAndType("hello");
+  await userEvent.click(sendButton());
+  await answer("ok");
+  const turn = document.querySelector(".turn")!;
+  expect([...turn.children].map((c) => c.className)).toEqual(["turn-no", "question", "ledger", "answer-block"]);
+  expect(turn.querySelector(".ledger")?.textContent).toContain("paid 0.1 QOR");
+  expect(screen.getByRole("button", { name: "Download transcript" })).toBeEnabled();
+});
+test("the raccoon shuts its eyes while masking and is alarmed by a leak", async () => {
+  page();
+  await userEvent.click(screen.getByRole("button", { name: "Connect QoreX" }));
+  await userEvent.type(screen.getByRole("textbox"), "a@b.co");
+  expect(screen.getByRole("img", { name: "Masking your message" })).toBeInTheDocument();
+  expect(document.title).toBe("maskline · masking…");
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  expect(document.title).toBe("maskline");
+  await userEvent.click(sendButton());
+  await screen.findByRole("img", { name: "Personal data found that is not masked" });
+});
+test("counts the values that never left the browser, overall and per question", async () => {
+  page({ send: vi.fn().mockResolvedValue({ reply: "ok" }) });
+  await connectAndType("I'm Asha Rao");
+  await userEvent.click(sendButton());
+  await answer("ok");
+  expect(screen.getByText("1 value never left this browser")).toBeInTheDocument();
+  expect(screen.getByText("1 stayed here")).toBeInTheDocument();
+  await screen.findByRole("img", { name: "Payment recorded on chain" });
+});
+test("in AI's view, pressing and holding a placeholder shows its real value", async () => {
+  page({ send: vi.fn().mockResolvedValue({ reply: "ok" }) });
+  await connectAndType("I'm Asha Rao");
+  await userEvent.click(sendButton());
+  await answer("ok");
+  await userEvent.click(screen.getByRole("button", { name: "AI's view" }));
+  const ph = screen.getByLabelText("[PERSON_1], press and hold to see the real value");
+  ph.focus();
+  const keys = userEvent.setup();
+  await keys.keyboard("[Space>]");
+  expect(ph).toHaveTextContent("Asha Rao");
+  await keys.keyboard("[/Space]");
+  expect(ph).toHaveTextContent("[PERSON_1]");
 });

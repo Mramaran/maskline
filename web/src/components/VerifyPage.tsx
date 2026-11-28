@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fetchTx as realFetchTx, readReceipt, type Receipt } from "../lib/chain";
 import { parseAnyMemo, parseMemo, transcriptHash, type ReceiptMemo, type Turn } from "../lib/transcript";
-import { EXPLORER_TX, formatQor } from "./ChainPanel";
+import { EXPLORER_TX, formatQor } from "../lib/receipts";
 
 type Outcome =
   | { kind: "match" | "mismatch"; receipt: Receipt; memo: ReceiptMemo }

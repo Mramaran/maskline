@@ -1,0 +1,148 @@
+import { useRef, useState, type CSSProperties } from "react";
+import type { PublicConfig } from "../lib/api";
+import { placeholdersIn } from "../lib/placeholders";
+import { EXPLORER_TX, formatQor, routeLabel, shortHash, type ReceiptRow } from "../lib/receipts";
+import type { Entry } from "./ChatPage";
+import { Raccoon } from "./Raccoon";
+import type { View } from "./StatusBar";
+
+const SPLIT = /(\[[A-Z_0-9]+_\d+\])/g;
+const IS_PLACEHOLDER = /^\[[A-Z_0-9]+_\d+\]$/;
+
+const HOLD_MS = 180;
+
+/** A placeholder in the AI's view. Pressing and holding it shows the real value, which only this browser knows. */
+function Peek({ ph, real, style }: { ph: string; real: string | undefined; style: CSSProperties }) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  if (real === undefined) return <span className="ph sweep" style={style}>{ph}</span>;
+  const close = () => {
+    clearTimeout(timer.current);
+    setOpen(false);
+  };
+  return (
+    <span
+      className={`ph sweep peek${open ? " peeking" : ""}`}
+      style={style}
+      tabIndex={0}
+      title="Press and hold to see the real value. It is shown only on this device."
+      aria-label={open ? real : `${ph}, press and hold to see the real value`}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        timer.current = setTimeout(() => setOpen(true), HOLD_MS);
+      }}
+      onPointerUp={close}
+      onPointerLeave={close}
+      onPointerCancel={close}
+      onBlur={close}
+      onKeyDown={(e) => {
+        if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+          e.preventDefault();
+          setOpen(true);
+        }
+      }}
+      onKeyUp={(e) => (e.key === " " || e.key === "Enter") && close()}
+    >
+      {open ? real : ph}
+    </span>
+  );
+}
+
+/** Delay for the n-th masked value so a sentence's values sweep one after another. */
+const sweepDelay = (n: number) => ({ "--d": `${Math.min(n, 8) * 70}ms` }) as CSSProperties;
+
+/** Masked text with each placeholder shown as its real value (your view) or as the placeholder (AI's view). */
+export function Segments({ masked, values, view }: { masked: string; values: Record<string, string>; view: View }) {
+  let n = 0;
+  return (
+    <>
+      {masked.split(SPLIT).map((part, i) => {
+        if (!IS_PLACEHOLDER.test(part)) return part;
+        const style = sweepDelay(n++);
+        const key = `${view}-${i}`;
+        if (view === "ai") return <Peek key={key} ph={part} real={values[part]} style={style} />;
+        const real = values[part];
+        return real !== undefined ? (
+          <span key={key} className="real sweep" style={style} title={`sent as ${part}`}>
+            {real}
+          </span>
+        ) : (
+          <mark key={key} className="unrestored" title="not restored">
+            {part}
+          </mark>
+        );
+      })}
+    </>
+  );
+}
+
+function Ledger({ receipt, price, stayed }: { receipt: ReceiptRow | undefined; price: string | null; stayed: number }) {
+  if (!receipt) return <div className="ledger" aria-hidden="true" />;
+  return (
+    <div className="ledger">
+      <span className="ledger-text">
+        {price && <span>paid {price} QOR</span>}
+        <a href={EXPLORER_TX + receipt.txHash} target="_blank" rel="noreferrer" title={receipt.txHash}>
+          tx {shortHash(receipt.txHash)}
+        </a>
+        {receipt.pqcSigBytes !== null && <span>ML-DSA-87 {receipt.pqcSigBytes.toLocaleString("en-US")} B</span>}
+        <span>messages 1-{receipt.turns}</span>
+        {stayed > 0 && <span className="stayed">{stayed} stayed here</span>}
+      </span>
+    </div>
+  );
+}
+
+type Props = { entries: Entry[]; receipts: ReceiptRow[]; view: View; config: PublicConfig | null };
+
+export function Thread({ entries, receipts, view, config }: Props) {
+  const price = config ? formatQor(config.priceUqor) : null;
+  const pairs: { q: Entry; a: Entry | undefined }[] = [];
+  for (let i = 0; i < entries.length; i += 2) pairs.push({ q: entries[i], a: entries[i + 1] });
+
+  if (pairs.length === 0) {
+    return (
+      <section className="empty">
+        <Raccoon mood="idle" scale={6} />
+        <p className="empty-kicker">Meet Buddy, your privacy buddy for AI</p>
+        <p className="empty-head">Ask the AI anything. It never sees who you mean.</p>
+        <p>
+          Names, emails, phone numbers and IDs are swapped for placeholders in this browser before your question leaves it. The answer comes back
+          with the real values put back in, here, on your device.
+        </p>
+        <p className="empty-example">
+          <span>Email Priya Raman about INV-20931</span>
+          <span aria-hidden="true">→</span>
+          <span>
+            Email <span className="ph">[PERSON_1]</span> about <span className="ph">[ID_1]</span>
+          </span>
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <ol className="thread">
+      {pairs.map(({ q, a }, n) => (
+        <li key={n} className="turn">
+          <span className="turn-no">#{String(n + 1).padStart(3, "0")}</span>
+          <div className="question">
+            <Segments masked={q.masked} values={q.values} view={view} />
+          </div>
+          <Ledger receipt={receipts[n]} price={price} stayed={new Set(placeholdersIn(q.masked)).size} />
+          {a && (
+            <div className="answer-block">
+              <div className="answer">
+                <Segments masked={a.masked} values={a.values} view={view} />
+              </div>
+              <small className="meta">
+                {routeLabel(a.model, a.route)}
+                {view === "yours" && a.unrestored.length > 0 && <span className="unrestored-note"> · not restored: {a.unrestored.join(", ")}</span>}
+              </small>
+            </div>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
