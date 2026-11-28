@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { FILE_ACCEPT } from "../lib/extract";
 import { placeholdersIn } from "../lib/placeholders";
 import type { AttachState, LeakNotice } from "./ChatPage";
@@ -21,6 +21,18 @@ function Highlighted({ text, leak }: { text: string; leak: LeakNotice | null }) 
   out.push(text.slice(at));
   return <>{out}</>;
 }
+
+/** The masked file text; redrawn only when it changes, not on every keystroke in the question. */
+const FilePreview = memo(function FilePreview({ text, onSelect }: { text: string; onSelect: () => void }) {
+  return (
+    <details className="will-see-file">
+      <summary>Attached file as the AI will see it</summary>
+      <div className="will-see-text" onMouseUp={onSelect} onKeyUp={onSelect}>
+        <Highlighted text={text} leak={null} />
+      </div>
+    </details>
+  );
+});
 
 type Props = {
   draft: string;
@@ -86,11 +98,13 @@ export function Composer(p: Props) {
   const [selection, setSelection] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const ready = p.attach?.phase === "ready" ? p.attach : null;
+  const fileText = ready ? `${ready.masked.maskedName}\n\n${ready.masked.maskedText}` : "";
+  const fileCount = useMemo(() => new Set(placeholdersIn(fileText)).size, [fileText]);
 
-  function readSelection() {
+  const readSelection = useCallback(() => {
     const s = window.getSelection()?.toString().trim() ?? "";
     setSelection(s && !/[[\]]/.test(s) ? s : null);
-  }
+  }, []);
 
   return (
     <form
@@ -113,7 +127,7 @@ export function Composer(p: Props) {
         <FileChip
           name={ready.name}
           detail={ready.detail}
-          count={new Set(placeholdersIn(ready.masked.maskedName + ready.masked.maskedText)).size}
+          count={fileCount}
           warnings={ready.warnings}
           onRemove={p.onRemoveFile}
         />
@@ -155,14 +169,7 @@ export function Composer(p: Props) {
           </span>
         </div>
       )}
-      {ready && (
-        <details className="will-see-file">
-          <summary>Attached file as the AI will see it</summary>
-          <div className="will-see-text" onMouseUp={readSelection} onKeyUp={readSelection}>
-            <Highlighted text={`${ready.masked.maskedName}\n\n${ready.masked.maskedText}`} leak={null} />
-          </div>
-        </details>
-      )}
+      {ready && <FilePreview text={fileText} onSelect={readSelection} />}
       {(p.leak || selection) && (
         <div className="composer-row">
           {p.leak && <span className="warn">Mask this and send again</span>}
