@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChatPage } from "./components/ChatPage";
+import { SpikePage } from "./components/SpikePage";
 import { sendChat } from "./lib/api";
 import { createMasker, type Masker } from "./lib/masker";
 
@@ -48,7 +49,13 @@ export function App(): JSX.Element {
           </a>
         </nav>
       </header>
-      {onVerify ? <p className="status">The verify page is not built yet.</p> : <ChatLoader />}
+      {window.location.pathname.startsWith("/spike") ? (
+        <SpikePage />
+      ) : onVerify ? (
+        <p className="status">The verify page is not built yet.</p>
+      ) : (
+        <ChatLoader />
+      )}
     </div>
   );
 }

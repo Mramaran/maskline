@@ -13,7 +13,9 @@
   },
   "dependencies": {
     "@newmean-ai/pii": "1.7.2",
+    "@qorechain/qorex-types": "0.1.0",
     "@qorechain/sdk": "^0.14.0",
+    "cosmjs-types": "^0.11.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "viem": "^2.58.8"
