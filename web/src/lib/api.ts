@@ -1,19 +1,33 @@
 import type { Leak } from "../../shared/leakCheck";
+import type { ReceiptError } from "../../api/_receipt";
 import type { Turn } from "./transcript";
 
 export type RouteInfo = { task: string | null; difficulty: number | null; classifier: "jev" | "default" };
 export type ChatReply = { reply: string; model?: string; route?: RouteInfo };
 export type ChatLeak = { error: "leak"; turn: number; leaks: Leak[] };
-export type ChatResult = ChatReply | ChatLeak | { error: string };
+export type ChatReceiptError = { error: ReceiptError };
+export type ChatResult = ChatReply | ChatLeak | ChatReceiptError | { error: string };
+export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean };
 
-/** Posts masked turns only. The caller must never pass real values. */
-export async function sendChat(turns: Turn[], token?: string): Promise<ChatResult> {
+export async function getConfig(): Promise<PublicConfig | null> {
+  try {
+    const res = await fetch("/api/config");
+    if (!res.ok) return null;
+    const j = (await res.json()) as Partial<PublicConfig>;
+    return typeof j.serviceAddress === "string" && typeof j.priceUqor === "string" && typeof j.chatReady === "boolean" ? (j as PublicConfig) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Posts masked turns only, with the paid receipt. The caller must never pass real values. */
+export async function sendChat(turns: Turn[], txHash: string): Promise<ChatResult> {
   let res: Response;
   try {
     res = await fetch("/api/chat", {
       method: "POST",
-      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ turns }),
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ turns, txHash }),
     });
   } catch {
     return { error: "network" };

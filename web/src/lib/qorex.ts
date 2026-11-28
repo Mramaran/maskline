@@ -44,11 +44,10 @@ export async function connect(): Promise<{ address: string }> {
   }
 }
 
-/** One 1 uqor MsgSend from the address to itself; QoreX adds the hybrid secp256k1 + ML-DSA-87 signature. */
-export async function recordReceipt(address: string, memo: string): Promise<{ txHash: string; code: number; shield: string }> {
+async function send(from: string, to: string, amountUqor: string, memo: string): Promise<{ txHash: string; code: number; shield: string }> {
   if (new TextEncoder().encode(memo).length > MEMO_MAX_BYTES) throw new WalletError("failed", `memo is over ${MEMO_MAX_BYTES} bytes`);
   try {
-    const msg = MsgSend.fromPartial({ fromAddress: address, toAddress: address, amount: [{ denom: "uqor", amount: "1" }] });
+    const msg = MsgSend.fromPartial({ fromAddress: from, toAddress: to, amount: [{ denom: "uqor", amount: amountUqor }] });
     const { txHash, code, shield } = await qorexSignAndBroadcast(
       { chainId: CHAIN_ID, messages: [{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: MsgSend.encode(msg).finish() }], memo },
       { native: native() },
@@ -57,4 +56,14 @@ export async function recordReceipt(address: string, memo: string): Promise<{ tx
   } catch (e) {
     throw toWalletError(e);
   }
+}
+
+/** One 1 uqor MsgSend from the address to itself; QoreX adds the hybrid secp256k1 + ML-DSA-87 signature. */
+export function recordReceipt(address: string, memo: string) {
+  return send(address, address, "1", memo);
+}
+
+/** Pays for one question: MsgSend of the price to the service address, memo committing to the conversation. */
+export function payQuestion(from: string, to: string, amountUqor: string, memo: string) {
+  return send(from, to, amountUqor, memo);
 }

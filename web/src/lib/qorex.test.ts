@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
-import { connect, recordReceipt } from "./qorex";
+import { connect, payQuestion, recordReceipt } from "./qorex";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,4 +43,18 @@ test("a memo over 256 bytes is refused before the wallet is asked", async () => 
   stub({ signAndBroadcast: send });
   await expect(recordReceipt("qor1abc", "x".repeat(257))).rejects.toMatchObject({ reason: "failed" });
   expect(send).not.toHaveBeenCalled();
+});
+test("payQuestion sends the price to the service address with the memo", async () => {
+  let req: any;
+  stub({ signAndBroadcast: async (r: unknown) => { req = r; return { txHash: "CD", code: 0, shield: "shielded" }; } });
+  const memo = `maskline:v2:${"0".repeat(64)}:p1:n1:m0`;
+  await expect(payQuestion("qor1abc", "qor1svc", "100000", memo)).resolves.toEqual({ txHash: "CD", code: 0, shield: "shielded" });
+  expect(req).toMatchObject({ chainId: "qorechain-diana", memo });
+  const { MsgSend } = await import("cosmjs-types/cosmos/bank/v1beta1/tx");
+  expect(req.messages).toHaveLength(1);
+  expect(MsgSend.decode(req.messages[0].value)).toMatchObject({ fromAddress: "qor1abc", toAddress: "qor1svc", amount: [{ denom: "uqor", amount: "100000" }] });
+});
+test("payQuestion maps a rejection like recordReceipt", async () => {
+  stub({ signAndBroadcast: async () => { throw Object.assign(new Error("QoreX: request rejected"), { code: 4001 }); } });
+  await expect(payQuestion("qor1abc", "qor1svc", "100000", "m")).rejects.toMatchObject({ reason: "rejected" });
 });
