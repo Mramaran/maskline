@@ -48,7 +48,7 @@ Why it should win: no other entry (233 checked on 2026-11-28) masks personal dat
 - Chain facts: transaction by hash at `GET https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/{hash}`; event `pqc_hybrid_verify` with `status` = `verified`. No documented way to search transactions by sender or memo.
 - Masking library: `@newmean-ai/pii` (npm, Apache-2.0), runs in the browser, has a vault that restores values in a reply. Model files download once from Hugging Face (2.6 to 15.5 MB).
 - Languages: the library covers 54 languages. The demo and video are in English; other languages work as far as the library does, with no extra work from us (my call).
-- Relation to ChainAim's `chainaim-router`: that project is a paid gateway on Algorand. It masks on a server with Presidio, charges per call over x402, and routes between free models. Maskline shares only the general idea "mask before the AI sees it". It masks in the browser with a different library, has no payments and no routing, and adds QoreChain receipts. No code, name or text is taken from it. **Confirmed by the user on 2026-11-28: ChainAim has agreed, and the idea is the user's own.** The README will state the relation in one line.
+- Relation to ChainAim's `chainaim-router`: that project is a paid gateway on Algorand. It masks on a server with Presidio, charges per call over x402, and routes between free models. Maskline shares only the general idea "mask before the AI sees it". It masks in the browser with a different library, has no payments, and adds QoreChain receipts. It reuses one idea from it, chosen by the user on 2026-11-28: OpenRouter free models answer, and TypeSafe's Jev classifier picks which one. That routing is written fresh for Maskline and is much smaller. No code, name or text is taken from it. **Confirmed by the user on 2026-11-28: ChainAim has agreed, and the idea is the user's own.** The README will state the relation in one line.
 
 ## Approaches
 
@@ -84,7 +84,8 @@ read policy by eth_call  ◀─────────────────�
 2. **Server** (`web/api/`, serverless functions; my call: Vercel, because the user has deployed there before).
    - `POST /api/session`: checks a `signArbitrary` signature with `verifyMessageWithChain`; returns a short-lived session token. Purpose: only wallets with a registered post-quantum key can spend the model budget.
    - `POST /api/chat`: takes masked messages only. Runs a pattern leak check (email, card with Luhn, long digit runs); refuses with 422 if anything matches. Forwards to the model. Logs sizes and counts, never text.
-   - Model (my call): Anthropic API, `claude-haiku-5-5`, chosen by environment variable so it can be swapped. System prompt tells the model to keep placeholders exactly as written.
+   - Model (the user's call, 2026-11-28): everything goes through OpenRouter with one `OPENROUTER_API_KEY`; no other model provider. Free models (id ends in `:free`) answer the chat. Jev (`typesafe/jev-*` through OpenRouter's Decisions API, `POST https://openrouter.ai/api/alpha/decisions`) reads the masked conversation and answers two questions: the task kind and the difficulty. A small table of free models, filled from the live `GET https://openrouter.ai/api/v1/models` list, turns those answers into an ordered list of up to three models, sent as OpenRouter's `models` fallback list. If Jev fails or times out, a default order is used. The reply names the model that answered and how it was chosen, and the page shows both. System prompt tells the model to keep placeholders exactly as written.
+   - Jev only ever sees masked text that has passed the leak check. Jev is not free (the `jev-1.13` page lists $0.042 per million input tokens), so the OpenRouter account needs credits. OpenRouter allows 20 free-model requests a minute, and 50 a day with under 10 credits purchased or 1,000 a day with 10 or more (docs read 2026-11-28).
    - A guest mode with a small daily cap lets jurors try the chat without a wallet.
 3. **Contract** (`contracts/`, from `create-qorechain-dapp -t hardhat`): `MaskPolicy.sol`.
    - Stores numbered policies: masking library version, model size, SHA-256 of the model files, label list. Only the deployer adds a policy.
@@ -120,6 +121,8 @@ read policy by eth_call  ◀─────────────────�
 - The restore map is not encrypted at rest; it is never stored.
 - Contract writes are classical. The post-quantum parts are the receipt transaction and the sign-in signature.
 - One wallet is not one person.
+- Free models are run by third-party providers with their own data policies. They only ever receive masked text, but names the masker missed reach them too. OpenRouter's privacy settings decide which providers are allowed.
+- The chat stops for the day when OpenRouter's free-model daily limit is reached.
 
 ## Left to the builder
 
@@ -134,13 +137,15 @@ read policy by eth_call  ◀─────────────────�
 1. `signAndBroadcast` with a memo works from the QoreX browser extension on testnet, and `shield` comes back `shielded`.
 2. The fields returned by `signArbitrary`, and that `verifyMessageWithChain` accepts them on a Vercel function.
 3. `@newmean-ai/pii` loads in the Vite build and its vault restores placeholders in a model reply.
-4. Whether `fullstack-web` and `hardhat` scaffolds can sit side by side in one repo without conflict.
+4. Whether `fullstack-web` and `hardhat` scaffolds can sit side by side in one repo without conflict. (Confirmed 2026-11-28: they can, as two independent pnpm projects.)
+5. One real Jev call and one real free-model chat call through OpenRouter, saved as test fixtures; which Jev model id is current (the docs show both `typesafe/jev-1.13` and `typesafe/jev-1.14`).
 
 Fallbacks (my calls):
 
 - If the memo is refused: the receipt becomes a `signArbitrary` signature (both keys) over the receipt string, checked by the server with `verifyMessageWithChain` and downloadable as a file. A plain hybrid-signed `MsgSend` without memo is still sent, to meet the track's "one hybrid-signed transaction".
 - If `shield` comes back `pending`: poll the transaction until the `pqc_hybrid_verify` event appears. If it is `downgraded` or `classical`: show that plainly and do not call the receipt post-quantum; this blocks submission until fixed (the account's key is probably not registered).
 - If 2 fails: drop sign-in and keep the guest cap only.
+- If 5 fails for Jev (no access, 402, or a different response shape): send the default model order and show "routing: default". The chat itself must not depend on Jev.
 
 ## Order of work and what to cut
 
@@ -152,10 +157,10 @@ Schedule (my call): 29 Nov, the four confirmations, then chat and masking. 30 No
 
 ## Accounts needed
 
-A model API key with a spending limit, a Vercel project, the GitHub account registered with the hackathon (with the GitHub App installed), and a funded testnet wallet with its post-quantum key registered.
+An OpenRouter API key with a credit limit, and enough credits for Jev (10 credits also raises the free-model limit to 1,000 a day), a Vercel project, the GitHub account registered with the hackathon (with the GitHub App installed), and a funded testnet wallet with its post-quantum key registered.
 
 Assumed until the user says otherwise (my calls): one person builds, so the work runs in sequence; none of the accounts is set up yet, so the plan starts with setting them up.
 
 ## Submission checklist
 
-Public repo with LICENSE (Apache-2.0, my call, matches both libraries), README with credits (`create-qorechain-dapp`, `@newmean-ai/pii`, `@qorechain/qoresign`, cosmjs), `AI_USAGE.md` for the Best AI-Native Build award, video of 3 minutes or less, featured image, testnet `qor1` address, GitHub App installed.
+Public repo with LICENSE (Apache-2.0, my call, matches both libraries), README with credits (`create-qorechain-dapp`, `@newmean-ai/pii`, `@qorechain/qoresign`, cosmjs, OpenRouter, TypeSafe's Jev), `AI_USAGE.md` for the Best AI-Native Build award, video of 3 minutes or less, featured image, testnet `qor1` address, GitHub App installed.
