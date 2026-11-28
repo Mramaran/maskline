@@ -118,3 +118,11 @@ test("Review Focus 5: a huge sheet is refused without writing all of its text", 
   // 30,000 rows make about 600,000 characters; reading stops in the batch that passes 50,000.
   expect(written.at(-1)!).toBeLessThan(5_000);
 }, 30_000);
+
+test("Final review: a UTF-16 CSV without a byte-order mark is refused, not sent with NULs between its characters", async () => {
+  const s = "Name,Account\nRavi Kumar,123456789012";
+  const le = new Uint8Array(s.length * 2);
+  for (let i = 0; i < s.length; i++) le[i * 2] = s.charCodeAt(i);
+  await refused(extractFile(f("u16.csv", le)));
+  await refused(extractFile(f("u16.md", le)));
+});

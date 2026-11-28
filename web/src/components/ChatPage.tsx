@@ -243,7 +243,8 @@ export function ChatPage({
       );
       if (!current()) return;
       setAttach({ phase: "ready", name: file.name, detail: read.detail, warnings: read.warnings, masked });
-      // What the file taught the vault applies to the question too.
+      // What the file taught the vault applies to the question too: at once without the model, then again with it.
+      setPreview((p) => masker.remask(p));
       setMaskVersion((v) => v + 1);
     } catch (e) {
       if (!current()) return;
@@ -338,6 +339,7 @@ export function ChatPage({
     setLeak(null);
     // Hand-masked values are conversation-wide: the attached file gets them too, without the model.
     setAttach((a) => (a?.phase === "ready" ? { ...a, masked: remaskFile(masker, a.masked) } : a));
+    setPreview((p) => masker.remask(p));
     setMaskVersion((v) => v + 1);
   }
 

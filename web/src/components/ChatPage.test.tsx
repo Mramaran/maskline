@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import tx from "../../test/fixtures/tx-hybrid.json";
@@ -341,4 +341,36 @@ test("a leak in the question is shown and QoreX is not asked, with a file attach
   await userEvent.click(sendButton());
   await screen.findByText("Mask this and send again");
   expect(w.payQuestion).not.toHaveBeenCalled();
+});
+
+test("Final review: the question is re-masked with what the file taught the vault before it can be sent", async () => {
+  const known = new Set(["Asha Rao"]);
+  const apply = (t: string) => [...known].reduce((out, n, i) => out.split(n).join(`[PERSON_${i + 1}]`), t);
+  const learning: Masker = { ...fakeMasker, mask: async (t) => ({ masked: apply(t), count: 0 }), remask: apply };
+  const w = wallet();
+  const send = vi.fn().mockResolvedValue({ reply: "ok" });
+  const maskAttachment = vi.fn(async () => {
+    known.add("Kumar");
+    return { maskedName: "s.pdf", maskedText: "[PERSON_2] 500", autoMasked: 0 };
+  });
+  page({ masker: learning, wallet: w, send, extract: vi.fn().mockResolvedValue(read), maskAttachment });
+  await connectAndType("pay Kumar?");
+  await attach(pdf());
+  await screen.findByText("1 page");
+  await userEvent.click(sendButton());
+  await answer("ok");
+  expect(send.mock.calls[0][0][0].masked).not.toContain("Kumar");
+  expect(send.mock.calls[0][0][0].masked.endsWith("pay [PERSON_2]?")).toBe(true);
+});
+
+test("Final review: a file dropped while a paid retry is pending is ignored", async () => {
+  const extract = vi.fn().mockResolvedValue(read);
+  page({ send: vi.fn().mockResolvedValue({ error: "model_failed" }), extract, maskAttachment: vi.fn().mockResolvedValue(maskedS) });
+  await connectAndType("hello");
+  await userEvent.click(sendButton());
+  await screen.findByRole("button", { name: "Try again (already paid)" });
+  fireEvent.drop(composer(), { dataTransfer: { files: [pdf("b.pdf")], types: ["Files"] } });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(extract).not.toHaveBeenCalled();
+  expect(screen.getByText(/Your payment is kept/)).toBeInTheDocument();
 });

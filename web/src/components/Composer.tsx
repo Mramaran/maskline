@@ -98,6 +98,7 @@ export function Composer(p: Props) {
   const [selection, setSelection] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const ready = p.attach?.phase === "ready" ? p.attach : null;
+  const fileLocked = p.pending || p.onRetry !== null;
   const fileText = ready ? `${ready.masked.maskedName}\n\n${ready.masked.maskedText}` : "";
   const fileCount = useMemo(() => new Set(placeholdersIn(fileText)).size, [fileText]);
 
@@ -120,6 +121,8 @@ export function Composer(p: Props) {
         const file = ev.dataTransfer.files[0];
         if (!file) return;
         ev.preventDefault();
+        // While paying, asking or holding a paid retry, the file on screen must stay the one being paid for.
+        if (fileLocked) return;
         p.onFile(file);
       }}
     >
@@ -129,7 +132,7 @@ export function Composer(p: Props) {
           detail={ready.detail}
           count={fileCount}
           warnings={ready.warnings}
-          onRemove={p.onRemoveFile}
+          onRemove={fileLocked ? undefined : p.onRemoveFile}
         />
       )}
       {(p.attach?.phase === "reading" || p.attach?.phase === "masking") && (

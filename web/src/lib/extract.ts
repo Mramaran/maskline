@@ -160,8 +160,15 @@ async function readXlsx(bytes: Uint8Array, maxChars: number, deps: Deps) {
   return { text: writer.text(), detail: `${plural(sheets, "sheet")}, ${plural(rowsTotal, "row")}`, warnings: [] };
 }
 
-function readCsv(bytes: Uint8Array, maxChars: number, deps: Deps) {
+/** Text with NUL characters is not text: most often UTF-16 without a byte-order mark, which would hide every value. */
+function decodeOrRefuse(bytes: Uint8Array, what: string): string {
   const text = decodeText(bytes);
+  if (text.includes("\u0000")) refuse(`This file does not look like plain text. Save it again as ${what} in UTF-8, then attach that.`);
+  return text;
+}
+
+function readCsv(bytes: Uint8Array, maxChars: number, deps: Deps) {
+  const text = decodeOrRefuse(bytes, ".csv");
   const rows = parseCsv(text, detectSeparator(text));
   if (!hasContent(rows)) refuse("This CSV file has no values.");
   const writer = new TableWriter(maxChars, deps.onRowsWritten);
@@ -170,8 +177,7 @@ function readCsv(bytes: Uint8Array, maxChars: number, deps: Deps) {
 }
 
 function readPlain(bytes: Uint8Array) {
-  const text = decodeText(bytes);
-  if (text.includes("\u0000")) refuse("This file does not look like text. Attach a .txt or .md file saved as plain text.");
+  const text = decodeOrRefuse(bytes, ".txt");
   return { text, detail: "", warnings: [] };
 }
 
