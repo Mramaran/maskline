@@ -1,0 +1,13 @@
+{
+  "checked": "2026-11-28",
+  "note": "Ids come from OpenRouter's live GET /api/v1/models list on 2026-11-28 (test/fixtures/openrouter-models.json). quality (1-5) and tasks are Maskline's own routing choices from model size and family, not benchmark results. Re-check the ids before a demo: the free lineup changes.",
+  "models": [
+    { "id": "nvidia/nemotron-3-ultra-550b-a55b:free", "quality": 5, "tasks": ["chat", "rewrite", "extraction", "code", "reasoning"] },
+    { "id": "nvidia/nemotron-3.5-super-vl:free", "quality": 4, "tasks": ["chat", "extraction", "code", "reasoning"] },
+    { "id": "google/gemma-4-31b-it:free", "quality": 4, "tasks": ["chat", "rewrite", "extraction"] },
+    { "id": "google/gemma-4-26b-a4b-it:free", "quality": 3, "tasks": ["chat", "rewrite", "extraction"] },
+    { "id": "nvidia/nemotron-3.5-lightning:free", "quality": 3, "tasks": ["chat", "rewrite", "extraction", "code"] },
+    { "id": "baidu/ernie-5.5-flash-preview:free", "quality": 3, "tasks": ["chat", "rewrite"] },
+    { "id": "liquid/lfm-3-1.7b:free", "quality": 2, "tasks": ["chat", "rewrite"] }
+  ]
+}

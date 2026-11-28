@@ -32,3 +32,26 @@ test.each([null, {}, { turns: [] }, { turns: [{ role: "assistant", masked: "x" }
 test("a model error becomes 502", async () => { expect((await handleChat(ok, deps({ model: async () => { throw new Error("x"); } }))).status).toBe(502); });
 test("a rate limit becomes 429", async () => { expect((await handleChat(ok, deps({ model: async () => { throw new RateLimited(); } }))).status).toBe(429); });
 test("an empty table becomes 503", async () => { expect((await handleChat(ok, deps({ table: [] }))).status).toBe(503); });
+
+test("without OPENROUTER_API_KEY the endpoint says not_configured and calls nothing", async () => {
+  const { chatFromEnv } = await import("./chat");
+  let called = false;
+  const r = await chatFromEnv(ok, {}, (async () => { called = true; return Response.json({}); }) as typeof fetch);
+  expect(r).toEqual({ status: 503, json: { error: "not_configured" } });
+  expect(called).toBe(false);
+});
+test("with a key, Jev and the model are called with the table's models", async () => {
+  const { chatFromEnv } = await import("./chat");
+  const urls: string[] = [];
+  const f = (async (u: unknown, i?: RequestInit) => {
+    urls.push(String(u));
+    if (String(u).includes("decisions")) return Response.json({ answers: { task: { choice: "chat" }, difficulty: { score: 0 } } });
+    const body = JSON.parse(String(i!.body));
+    return Response.json({ model: body.models[0], choices: [{ message: { content: "Hello [PERSON_1]" } }] });
+  }) as typeof fetch;
+  const r = await chatFromEnv(ok, { OPENROUTER_API_KEY: "k" }, f);
+  expect(r.status).toBe(200);
+  expect((r.json as any).route).toEqual({ task: "chat", difficulty: 1, classifier: "jev" });
+  expect((r.json as any).model).toMatch(/:free$/);
+  expect(urls).toEqual(["https://openrouter.ai/api/alpha/decisions", "https://openrouter.ai/api/v1/chat/completions"]);
+});

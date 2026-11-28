@@ -1,7 +1,9 @@
 import { findLeaks } from "../shared/leakCheck";
 import type { Turn } from "../src/lib/transcript";
-import { RateLimited, type ModelClient } from "./_model";
+import { classify } from "./_jev";
+import { openRouterClient, RateLimited, type ModelClient } from "./_model";
 import { pickModels, type Answer, type FreeModel } from "./_route";
+import freeModels from "./free-models.json";
 
 export const SYSTEM_PROMPT =
   "You are a helpful assistant. Text in square brackets with a label and a number, such as [PERSON_n], stands for a value hidden from you. Copy it exactly as written, brackets included, wherever you refer to it. Never guess what a hidden value is.";
@@ -77,4 +79,38 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result>
     log({ ...size, ...routeInfo, status: 502 });
     return { status: 502, json: { error: "model_failed" } };
   }
+}
+
+/** Confirmed live on 2026-11-28; override with JEV_MODEL. */
+export const DEFAULT_JEV_MODEL = "typesafe/jev-1.14";
+
+type Env = Record<string, string | undefined>;
+
+/** Wires the real OpenRouter clients from environment variables. No key: 503, nothing is called. */
+export async function chatFromEnv(body: unknown, env: Env, f: typeof fetch = globalThis.fetch): Promise<Result> {
+  const key = env.OPENROUTER_API_KEY?.trim();
+  if (!key) {
+    log({ status: 503, reason: "not_configured" });
+    return { status: 503, json: { error: "not_configured" } };
+  }
+  const jevModel = env.JEV_MODEL?.trim() || DEFAULT_JEV_MODEL;
+  return handleChat(body, {
+    model: openRouterClient({ key, fetch: f, referer: env.APP_URL }),
+    classify: (turns) => classify(turns, { key, model: jevModel, fetch: f }),
+    table: freeModels.models as FreeModel[],
+  });
+}
+
+type VercelRequest = { method?: string; body?: unknown };
+type VercelResponse = { status(code: number): VercelResponse; json(body: unknown): void; setHeader(name: string, value: string): void };
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader("cache-control", "no-store");
+  if (req.method !== "POST") {
+    res.setHeader("allow", "POST");
+    res.status(405).json({ error: "method_not_allowed" });
+    return;
+  }
+  const r = await chatFromEnv(req.body, process.env);
+  res.status(r.status).json(r.json);
 }

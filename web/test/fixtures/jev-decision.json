@@ -1,0 +1,49 @@
+{
+  "model": "typesafe/jev-1.14-20261014",
+  "answers": {
+    "task": {
+      "type": "choice",
+      "choice": "rewrite",
+      "probabilities": {
+        "chat": 0.01,
+        "rewrite": 0.99,
+        "extraction": 0,
+        "code": 0,
+        "reasoning": 0
+      },
+      "confidence": 0.99
+    },
+    "difficulty": {
+      "type": "score",
+      "score": 0.6,
+      "legend": {
+        "0": "trivial",
+        "1": "easy",
+        "2": "moderate",
+        "3": "hard",
+        "4": "expert"
+      },
+      "probabilities": {
+        "0": 0.46,
+        "1": 0.49,
+        "2": 0.05,
+        "3": 0,
+        "4": 0
+      },
+      "confidence": 0.57
+    }
+  },
+  "usage": {
+    "input_tokens": 462,
+    "output_tokens": 70,
+    "cost": 0.000019404,
+    "is_byok": false,
+    "cost_details": {
+      "upstream_inference_cost": 0.000019404,
+      "upstream_inference_prompt_cost": 0.000019404,
+      "upstream_inference_completions_cost": 0
+    }
+  },
+  "id": "gen-dec-1795877569-VusDYP654ilitXg70Xjb",
+  "provider": "TypeSafe"
+}
