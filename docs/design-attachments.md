@@ -176,7 +176,7 @@ Before the UI is built, two short probes decide whether the limits above hold:
 
 - Only text is read. A scanned statement or a photo is refused.
 - The masker can miss a value. The leak check catches e-mail addresses, card numbers and long digit runs; it cannot catch a missed name or address. The user can read the masked file before paying and mask anything by hand.
-- Amounts, dates and merchant names are not personal data to the masker and stay visible to the AI; that is what makes the answer useful. A pattern of transactions can still say something about a person.
+- Amounts that match exact rules are kept visible to the AI, so it can do sums, unless the same value was already masked elsewhere in the chat: see [visible amounts](design-visible-amounts.md). Those rules are not part of the on-chain policy, which names only the masking model. Anything else is up to the model: it often masks dates, usually leaves merchant names, and can still hide an amount in another layout, so a total can be wrong. A pattern of transactions can still say something about a person.
 - A formula with no saved result is empty; text inside pictures in a document is not read.
 
 ## Testing
