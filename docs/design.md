@@ -2,7 +2,7 @@
 
 Written 2026-11-28 for the QoreChain "Build Before Q-Day" hackathon, Quantum Pass track. Submission deadline: **2 Dec 2026, 23:59 UTC**. Track rules and chain background: the hackathon site, https://build.qorechain.io.
 
-"Maskline" is a working name (my call; change freely). It must not reuse the trademarked name of the earlier ChainAim project.
+"Maskline" is a working name (my call; change freely).
 
 ## Intent
 
@@ -48,7 +48,6 @@ Why it should win: no other entry (233 checked on 2026-11-28) masks personal dat
 - Chain facts: transaction by hash at `GET https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/{hash}`; event `pqc_hybrid_verify` with `status` = `verified`. No documented way to search transactions by sender or memo.
 - Masking library: `@newmean-ai/pii` (npm, Apache-2.0), runs in the browser, has a vault that restores values in a reply. Model files download once from Hugging Face (2.6 to 15.5 MB).
 - Languages: the library covers 54 languages. The demo and video are in English; other languages work as far as the library does, with no extra work from us (my call).
-- Relation to ChainAim's `chainaim-router`: that project is a paid gateway on Algorand. It masks on a server with Presidio, charges per call over x402, and routes between free models. Maskline shares only the general idea "mask before the AI sees it". It masks in the browser with a different library, has no payments, and adds QoreChain receipts. It reuses one idea from it, chosen by the user on 2026-11-28: OpenRouter free models answer, and TypeSafe's Jev classifier picks which one. That routing is written fresh for Maskline and is much smaller. No code, name or text is taken from it. **Confirmed by the user on 2026-11-28: ChainAim has agreed, and the idea is the user's own.** The README will state the relation in one line.
 
 ## Approaches
 

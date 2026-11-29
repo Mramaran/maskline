@@ -34,7 +34,7 @@ A user can attach a document, such as a bank statement, to a question and ask th
 - Free to run: parsing is in the browser; Vercel functions only receive text. Vercel's request body limit is 4.5 MB, and the whole conversation is re-sent on each question.
 - The masker (`@newmean-ai/pii` 1.7.2, `size: "medium"`) runs in the browser and is slow on long text. Its speed on a long statement is **not measured yet** (see "To measure first").
 - The server leak check (`shared/leakCheck.ts`) refuses private values with a known format (listed under "Private formats" below). A statement is full of account and reference numbers.
-- Maskline is Apache-2.0. The reference projects below cannot be copied: DocCloak is AGPL-3.0 and ChainAim-Private-Outcome-AI is PolyForm Strict (source-available). Their approach is reused, their code is not. The earlier product name still appears nowhere.
+- Maskline is Apache-2.0. DocCloak is AGPL-3.0, so it cannot be copied: its approach is reused, its code is not.
 - Submission deadline is 2 Dec 2026; this is built before the deploy and README steps.
 
 ## Approaches
@@ -45,7 +45,7 @@ A user can attach a document, such as a bank statement, to a question and ask th
 
 Dropped: OpenRouter file parsing (the raw file leaves the browser); embedding DocCloak (licence).
 
-Reference for the reading step: ChainAim-Private-Outcome-AI's `services/paywall/scripts/extract.ts` uses the same three libraries in Node and has already met the problems below (scans, password-protected PDFs, formulas, table rows losing their headers). The spreadsheet library follows it: **exceljs 4.4.0 (MIT) instead of SheetJS**, because SheetJS's npm package is stuck at 0.18.5 and newer builds are only on its own site.
+Known problems the reading step must handle: scans, password-protected PDFs, formulas, and table rows losing their headers. The spreadsheet library is **exceljs 4.4.0 (MIT) instead of SheetJS**, because SheetJS's npm package is stuck at 0.18.5 and newer builds are only on its own site.
 
 ## Design
 
