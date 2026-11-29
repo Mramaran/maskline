@@ -56,12 +56,21 @@ export function openRouterClient(opts: { key: string; fetch?: typeof fetch; refe
     });
     if (res.status === 429) throw new RateLimited();
     if (!res.ok) throw new Error(`openrouter_http_${res.status}`);
-    const body = (await res.json()) as { model?: unknown; choices?: { finish_reason?: unknown; message?: { content?: unknown } }[] };
-    const text = body.choices?.[0]?.message?.content;
-    const answered = typeof body.model === "string" ? body.model : "";
+    let body: { model?: unknown; choices?: { finish_reason?: unknown; message?: { content?: unknown } }[] } | null;
+    try {
+      body = await res.json();
+    } catch {
+      // The parser's own message quotes the body.
+      throw new Error(signal.aborted ? "openrouter_timeout" : "openrouter_bad_reply");
+    }
+    const text = body?.choices?.[0]?.message?.content;
+    const answered = typeof body?.model === "string" ? body.model : "";
     if (typeof text !== "string" || text.trim() === "") {
       // Codes only, for the server log; never the text.
-      return { empty: `openrouter_empty_reply finish=${String(body.choices?.[0]?.finish_reason ?? "-")} model=${answered || "-"}`, answered };
+      const reason = body?.choices?.[0]?.finish_reason;
+      const finish = typeof reason === "string" && /^[a-z_]{1,32}$/.test(reason) ? reason : "-";
+      const model = /^[\w.:/~-]{1,100}$/.test(answered) ? answered : "-";
+      return { empty: `openrouter_empty_reply finish=${finish} model=${model}`, answered };
     }
     return { text, model: answered };
   }

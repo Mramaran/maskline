@@ -50,7 +50,13 @@ test.each<[string, () => Response]>([
   expect(asked()).toEqual(MODELS.slice(0, 2));
 });
 
-test.each([400, 401, 402, 403])("stops on %i", async (status) => {
+test.each([400, 404, 408, 413, 422])("moves on after %i: it can be about one model", async (status) => {
+  const { f, asked } = fake(() => new Response("", { status }), good);
+  expect(await apinexClient({ key: "k", fetch: f })("s", TURNS, MODELS)).toEqual({ text: "hello", model: MODELS[1] });
+  expect(asked()).toEqual(MODELS.slice(0, 2));
+});
+
+test.each([401, 402, 403, 409])("stops on %i", async (status) => {
   const { f, calls } = fake(() => new Response("<html>secret</html>", { status }), good);
   const e = await failure(apinexClient({ key: "k", fetch: f })("s", TURNS, MODELS));
   expect(e.message).toBe(`apinex_http_${status} model=free/glm-5.3`);

@@ -5,6 +5,9 @@ import { ATTEMPTS_MS, MAX_TOKENS, RateLimited, type ModelClient } from "./_model
 
 const CHAT_URL = "https://api.apinex.bond/v1/chat/completions";
 
+/** These can be about one model (renamed, or the conversation is too long for it), so the next one is asked. */
+const ONE_MODEL = new Set([400, 404, 408, 413, 422]);
+
 /** `retry`: the next model may still answer. Messages hold codes and the requested model id only. */
 type Attempt = { text: string } | { error: string; retry: boolean };
 
@@ -53,7 +56,7 @@ export function apinexClient(opts: { key: string; fetch?: typeof fetch; budgetMs
       return failed("apinex_network");
     }
     if (res.status === 429) throw new RateLimited();
-    if (!res.ok) return { error: `apinex_http_${res.status}`, retry: res.status >= 500 };
+    if (!res.ok) return { error: `apinex_http_${res.status}`, retry: res.status >= 500 || ONE_MODEL.has(res.status) };
 
     let body: { choices?: { finish_reason?: unknown; message?: { content?: unknown } }[] } | null;
     try {

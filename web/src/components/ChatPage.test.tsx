@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import tx from "../../test/fixtures/tx-hybrid.json";
+import { LIMITS } from "../../shared/limits";
 import type { Masker } from "../lib/masker";
 import { PasswordNeeded } from "../lib/extract";
 import type { MaskedFile } from "../lib/maskFile";
@@ -461,4 +462,14 @@ test("a rate limit names no model type", async () => {
   await connect();
   await typeAndSend("hello");
   await screen.findByText("The AI service's usage limit was reached. Your payment is kept: try again.");
+});
+test("a reply too long for the server to take back refuses the follow-up before payment", async () => {
+  const w = wallet();
+  page({ wallet: w, send: vi.fn().mockResolvedValue({ reply: "y".repeat(LIMITS.maxAssistantChars + 1) }) });
+  await connect();
+  await typeAndSend("hello");
+  await waitFor(() => expect(document.querySelector(".answer")).not.toBeNull());
+  await typeAndSend("why?");
+  await screen.findByText(/An earlier answer is too long/);
+  expect(w.payQuestion).toHaveBeenCalledTimes(1);
 });

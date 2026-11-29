@@ -63,3 +63,14 @@ test("all attempts share one time limit", async () => {
   expect(signals[0]).toBeInstanceOf(AbortSignal);
   expect(signals[1]).toBe(signals[0]);
 });
+test("a reply that is not JSON, or has odd fields, puts none of its text in the error", async () => {
+  const ask = (res: () => Response) =>
+    openRouterClient({ key: "k", fetch: (async () => res()) as typeof fetch })("s", [{ role: "user", masked: "x" }], ["a:free"]).then(
+      () => "no error",
+      (e: Error) => e.message,
+    );
+  expect(await ask(() => new Response("secret text", { status: 200 }))).toBe("openrouter_bad_reply");
+  expect(await ask(() => Response.json({ model: "secret text", choices: [{ message: { content: "" }, finish_reason: "secret text" }] }))).toBe(
+    "openrouter_empty_reply finish=- model=-",
+  );
+});

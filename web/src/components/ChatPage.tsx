@@ -55,6 +55,7 @@ type Paid = { next: Turn[]; userEntry: Entry; txHash: string; pqcSigBytes: numbe
 const DEBOUNCE_MS = 300;
 const PAID_MOOD_MS = 2500;
 const TOO_LONG = "This conversation is too long. Start a new chat.";
+const REPLY_TOO_LONG = "An earlier answer is too long to send back for a follow-up. Start a new chat. Nothing was sent.";
 const FILE_TOO_LONG = "This file is too long with this conversation. Start a new chat or use a smaller file. Nothing was sent.";
 
 const STEP_TEXT: Record<Step, string> = {
@@ -215,6 +216,7 @@ export function ChatPage({
       return "The masking model does not match the on-chain policy, so nothing can be sent.";
     }
     if (next.length > LIMITS.maxTurns || preview.length > LIMITS.maxQuestionChars) return TOO_LONG;
+    if (next.some((t) => t.role === "assistant" && t.masked.length > LIMITS.maxAssistantChars)) return REPLY_TOO_LONG;
     const total = next.reduce((n, t) => n + t.masked.length, 0);
     if (next[next.length - 1].masked.length > config.maxChars || total > config.maxTotalChars) return attach ? FILE_TOO_LONG : TOO_LONG;
     return null;

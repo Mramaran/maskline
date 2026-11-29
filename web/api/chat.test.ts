@@ -221,3 +221,8 @@ test.each<[string, Record<string, string>]>([
 test("the shipped file models", () => {
   expect(fileModels.models).toEqual(["free/glm-5.3", "free/deepseek-v4-pro-0813", "free/qwen-3.8-max"]);
 });
+test.each([["a file conversation", fileTurns], ["a normal one", ok.turns as Turn[]]])("a 4,000-token reply does not block a follow-up: %s", async (_name, first) => {
+  const files = { model: async () => ({ text: "x", model: "f1" }), models: ["f1"] };
+  const turns = [...first, { role: "assistant", masked: text(40_000) }, { role: "user", masked: "why?" }];
+  expect((await handleChat({ turns, txHash: TX }, deps({ files }))).status).toBe(200);
+});

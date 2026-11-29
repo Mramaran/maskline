@@ -35,7 +35,8 @@ A paid file question failed twice: an empty reply, then OpenRouter's daily free 
 
 Builder's calls, for the user to check:
 
-- A network error or an unreadable 200 reply also tries the next model. Any other status stops.
+- A network error or an unreadable 200 reply also tries the next model. So do 400, 404, 408, 413 and 422, which can be about one model (renamed, or the conversation is too long for it). Any other status stops. The plan stopped on 400 and 404; this changed after the final review.
+- One AI reply can be up to 60,000 characters (it was 16,000), because a 4,000-token reply can pass the old limit. The page refuses a follow-up to a longer reply before payment.
 - Each attempt gets at most half the time left, and the last gets all of it: up to 22.5, 11.25 and 11.25 seconds if each one times out. A long reasoning reply may need more, so check this in the live tests.
 - OpenRouter's attempts share 45 seconds too, because the stash adds retries there.
 - The page names the model the server asked for. That does not prove which model answered. File replies show "routing: file (APInex)".

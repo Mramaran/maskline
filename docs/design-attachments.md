@@ -79,7 +79,7 @@ Reference for the reading step: ChainAim-Private-Outcome-AI's `services/paywall/
 | Whole conversation, after masking | 250,000 characters, or lower if probe 2 says so | server, new `LIMITS.maxTotalChars`; browser checks it before payment |
 | Turns | 40, as today | both |
 
-250,000 characters is well under Vercel's 4.5 MB body limit and under the smallest free model context in the table (256,000 tokens). `maxAssistantChars` stays 16,000.
+250,000 characters is well under Vercel's 4.5 MB body limit and under the smallest free model context in the table (256,000 tokens). `maxAssistantChars` is 60,000 (16,000 until replies could be 4,000 tokens long).
 
 Masking can make text longer (a 9-digit number becomes `[CUSTOM_123]`), so the two masked limits are checked in the browser on the composed, masked message, with their own refusal text, before QoreX is asked. The existing 4,000 check is already on masked text (`ChatPage.tsx:193`). The browser reads `maxChars` and `maxTotalChars` from `GET /api/config`, so the two sides cannot drift.
 
