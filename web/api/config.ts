@@ -5,7 +5,7 @@ import { receiptConfigFromEnv } from "./chat";
 import freeModels from "./free-models.json";
 
 type Env = Record<string, string | undefined>;
-export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean; filesReady: boolean; maxChars: number; maxTotalChars: number };
+export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean; maxChars: number; maxTotalChars: number };
 
 export function configFromEnv(env: Env): PublicConfig {
   const c = receiptConfigFromEnv(env);
@@ -13,7 +13,6 @@ export function configFromEnv(env: Env): PublicConfig {
     serviceAddress: c.serviceAddress,
     priceUqor: c.priceUqor.toString(),
     chatReady: !!env.OPENROUTER_API_KEY?.trim(),
-    filesReady: !!env.APINEX_API_KEY?.trim(),
     maxChars: LIMITS.maxChars,
     maxTotalChars: maxTotalCharsFor(freeModels.models as FreeModel[]),
   };

@@ -2,8 +2,6 @@
 
 Date: 2026-11-28. Adds to [pay-per-question](design-pay-per-question.md) and [private AI chat](design.md). The second document lists "file upload" as out of scope; this design reverses that. Code lives in `maskline/web/`; paths below are relative to it. Tagged state before this work: `v0.2.0`.
 
-**Changed on 2026-11-29:** [APInex answers conversations with a file](design-apinex-files.md). Where the two documents differ, that one applies: these conversations skip Jev and never go to OpenRouter, and APInex needs a one-time top-up of at least $5. The size limits here were measured on OpenRouter models, not on APInex.
-
 ## Intent
 
 A user can attach a document, such as a bank statement, to a question and ask the AI about it. The promise stays the same as for typed text: the file is read and masked in the browser, and only masked text leaves it. The feature must cost nothing to run: no paid model, no paid parsing service, no new server.
@@ -124,7 +122,14 @@ A pure function `composeMessage(question, attachment | null): string` builds thi
 - Limits: `maxChars` 60,000 for user turns and the new total-size check, both answered with the existing 400 by `parseTurns`, which already runs before the receipt check (`api/chat.ts:49-67`).
 - `GET /api/config` also returns `maxChars` and `maxTotalChars`.
 - `pickModels` takes the conversation's total characters and leaves out models whose `maxInputChars` (new, optional field in `free-models.json`, set from probe 2) is smaller. `maxTotalChars` is set so that at least two models in the table always accept a conversation of that size; so the list is never empty because of size, and nobody pays for a conversation no model can take.
-- The leak check and the receipt gate are untouched. Conversations with a file go to APInex and skip Jev (see [APInex file questions](design-apinex-files.md)). `max_tokens` is 4,000 for both providers.
+- The leak check and the receipt gate are untouched.
+- Added on 2026-11-29, after a paid file question got an empty reply, then a 429:
+  - A conversation counts as a file conversation once any user message has a file, so follow-ups are included. It goes only to the models marked `attachments` in `free-models.json` (nemotron-3-ultra, nemotron-3.5-super-vl, ernie-5.5-flash) and skips Jev, whose answer would not be used.
+  - `max_tokens` is 4,000 (it was 1,500). An empty reply tries the remaining models within the same paid request. All attempts share 45 seconds.
+  - One AI reply can be up to 60,000 characters. The page refuses a follow-up to a longer reply before payment.
+  - Errors for the server log hold no reply text.
+  - APInex was built as the provider for file questions, then dropped: its free models need a top-up of at least $5. OpenRouter is still the only provider.
+  - OpenRouter's daily free limit (429) still applies. These changes have automated tests; live paid file questions are not done yet.
 
 ### Transcript and verify
 

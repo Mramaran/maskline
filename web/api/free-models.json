@@ -1,13 +1,13 @@
 {
   "checked": "2026-11-28",
-  "note": "Ids come from OpenRouter's live GET /api/v1/models list on 2026-11-28 (test/fixtures/openrouter-models.json). quality (1-5) and tasks are Maskline's own routing choices from model size and family, not benchmark results. Re-check the ids before a demo: the free lineup changes. Long-input probe (scripts/probe-long-input.ts, 2026-11-28): each model got a masked labelled statement of 2,000, 60,000, 120,000 and 250,000 characters with a one-line question; maxInputChars is the largest size below the first size with no answer. Both gemma models were rate-limited (429) at every size, including 2,000, so their input limit is unknown and not set. nemotron-3.5-lightning spent its whole token budget reasoning at 120,000 (and timed out there in a first run); lfm-3-1.7b did so from 60,000 on.",
+  "note": "Ids come from OpenRouter's live GET /api/v1/models list on 2026-11-28 (test/fixtures/openrouter-models.json). quality (1-5) and tasks are Maskline's own routing choices from model size and family, not benchmark results. Re-check the ids before a demo: the free lineup changes. Long-input probe (scripts/probe-long-input.ts, 2026-11-28): each model got a masked labelled statement of 2,000, 60,000, 120,000 and 250,000 characters with a one-line question; maxInputChars is the largest size below the first size with no answer. Both gemma models were rate-limited (429) at every size, including 2,000, so their input limit is unknown and not set. nemotron-3.5-lightning spent its whole token budget reasoning at 120,000 (and timed out there in a first run); lfm-3-1.7b did so from 60,000 on. attachments: true marks the three models that answered a simple question about a long attached file correctly at 60,000, 120,000 and 250,000 characters; a conversation with a file goes only to them.",
   "models": [
-    { "id": "nvidia/nemotron-3-ultra-550b-a55b:free", "quality": 5, "tasks": ["chat", "rewrite", "extraction", "code", "reasoning"] },
-    { "id": "nvidia/nemotron-3.5-super-vl:free", "quality": 4, "tasks": ["chat", "extraction", "code", "reasoning"] },
+    { "id": "nvidia/nemotron-3-ultra-550b-a55b:free", "quality": 5, "tasks": ["chat", "rewrite", "extraction", "code", "reasoning"], "attachments": true },
+    { "id": "nvidia/nemotron-3.5-super-vl:free", "quality": 4, "tasks": ["chat", "extraction", "code", "reasoning"], "attachments": true },
     { "id": "google/gemma-4-31b-it:free", "quality": 4, "tasks": ["chat", "rewrite", "extraction"] },
     { "id": "google/gemma-4-26b-a4b-it:free", "quality": 3, "tasks": ["chat", "rewrite", "extraction"] },
     { "id": "nvidia/nemotron-3.5-lightning:free", "quality": 3, "tasks": ["chat", "rewrite", "extraction", "code"], "maxInputChars": 60000 },
-    { "id": "baidu/ernie-5.5-flash-preview:free", "quality": 3, "tasks": ["chat", "rewrite"] },
+    { "id": "baidu/ernie-5.5-flash-preview:free", "quality": 3, "tasks": ["chat", "rewrite"], "attachments": true },
     { "id": "liquid/lfm-3-1.7b:free", "quality": 2, "tasks": ["chat", "rewrite"], "maxInputChars": 2000 }
   ]
 }

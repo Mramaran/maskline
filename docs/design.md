@@ -84,7 +84,7 @@ read policy by eth_call  ◀─────────────────�
 2. **Server** (`web/api/`, serverless functions; my call: Vercel, because the user has deployed there before).
    - `POST /api/session`: checks a `signArbitrary` signature with `verifyMessageWithChain`; returns a short-lived session token. Purpose: only wallets with a registered post-quantum key can spend the model budget.
    - `POST /api/chat`: takes masked messages only. Runs a pattern leak check (email, card with Luhn, long digit runs); refuses with 422 if anything matches. Forwards to the model. Logs sizes and counts, never text.
-   - Model (the user's calls, 2026-11-28 and 2026-11-29): two providers. Conversations with a file go only to APInex's free models (`APINEX_API_KEY`) and skip Jev; see [APInex file questions](design-apinex-files.md). The rest of this point and the next are about normal questions, which go through OpenRouter (`OPENROUTER_API_KEY`). OpenRouter's free models (id ends in `:free`) answer them. Jev (`typesafe/jev-*` through OpenRouter's Decisions API, `POST https://openrouter.ai/api/alpha/decisions`) reads the masked conversation and answers two questions: the task kind and the difficulty. A small table of free models, filled from the live `GET https://openrouter.ai/api/v1/models` list, turns those answers into an ordered list of up to three models, sent as OpenRouter's `models` fallback list. If Jev fails or times out, a default order is used. The reply names the model that answered and how it was chosen, and the page shows both. System prompt tells the model to keep placeholders exactly as written.
+   - Model (the user's call, 2026-11-28): everything goes through OpenRouter with one `OPENROUTER_API_KEY`; no other model provider. Free models (id ends in `:free`) answer the chat. Jev (`typesafe/jev-*` through OpenRouter's Decisions API, `POST https://openrouter.ai/api/alpha/decisions`) reads the masked conversation and answers two questions: the task kind and the difficulty. A small table of free models, filled from the live `GET https://openrouter.ai/api/v1/models` list, turns those answers into an ordered list of up to three models, sent as OpenRouter's `models` fallback list. If Jev fails or times out, a default order is used. Conversations with a file skip Jev and use only the models marked `attachments` in the table, best quality first. The reply names the model that answered and how it was chosen, and the page shows both. System prompt tells the model to keep placeholders exactly as written.
    - Jev only ever sees masked text that has passed the leak check. Jev is not free (the `jev-1.13` page lists $0.042 per million input tokens), so the OpenRouter account needs credits. OpenRouter allows 20 free-model requests a minute, and 50 a day with under 10 credits purchased or 1,000 a day with 10 or more (docs read 2026-11-28).
    - A guest mode with a small daily cap lets jurors try the chat without a wallet.
 3. **Contract** (`contracts/`, from `create-qorechain-dapp -t hardhat`): `MaskPolicy.sol`.
@@ -121,8 +121,8 @@ read policy by eth_call  ◀─────────────────�
 - The restore map is not encrypted at rest; it is never stored.
 - Contract writes are classical. The post-quantum parts are the receipt transaction and the sign-in signature.
 - One wallet is not one person.
-- Free models are run by third-party providers with their own data policies. They only ever receive masked text, but names the masker missed reach them too. OpenRouter's privacy settings decide which providers are allowed for normal questions. They do not cover conversations with a file, which go to APInex: its privacy policy names no upstream providers and sets no limit on how long prompts are kept (read 2026-11-29).
-- Normal questions stop for the day when OpenRouter's free-model daily limit is reached. File questions stop when APInex's daily free allowance is used up, or if the daily check-in it needs without a subscription is missed.
+- Free models are run by third-party providers with their own data policies. They only ever receive masked text, but names the masker missed reach them too. OpenRouter's privacy settings decide which providers are allowed.
+- The chat stops for the day when OpenRouter's free-model daily limit is reached.
 
 ## Left to the builder
 
@@ -157,10 +157,10 @@ Schedule (my call): 29 Nov, the four confirmations, then chat and masking. 30 No
 
 ## Accounts needed
 
-An OpenRouter API key with a credit limit, and enough credits for Jev (10 credits also raises the free-model limit to 1,000 a day), an APInex account with a one-time top-up of at least $5, a daily check-in and its API key (for file questions), a Vercel project, the GitHub account registered with the hackathon (with the GitHub App installed), and a funded testnet wallet with its post-quantum key registered.
+An OpenRouter API key with a credit limit, and enough credits for Jev (10 credits also raises the free-model limit to 1,000 a day), a Vercel project, the GitHub account registered with the hackathon (with the GitHub App installed), and a funded testnet wallet with its post-quantum key registered.
 
 Assumed until the user says otherwise (my calls): one person builds, so the work runs in sequence; none of the accounts is set up yet, so the plan starts with setting them up.
 
 ## Submission checklist
 
-Public repo with LICENSE (Apache-2.0, my call, matches both libraries), README with credits (`create-qorechain-dapp`, `@newmean-ai/pii`, `@qorechain/qoresign`, cosmjs, OpenRouter, APInex, TypeSafe's Jev), `AI_USAGE.md` for the Best AI-Native Build award, video of 3 minutes or less, featured image, testnet `qor1` address, GitHub App installed.
+Public repo with LICENSE (Apache-2.0, my call, matches both libraries), README with credits (`create-qorechain-dapp`, `@newmean-ai/pii`, `@qorechain/qoresign`, cosmjs, OpenRouter, TypeSafe's Jev), `AI_USAGE.md` for the Best AI-Native Build award, video of 3 minutes or less, featured image, testnet `qor1` address, GitHub App installed.

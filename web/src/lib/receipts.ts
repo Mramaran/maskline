@@ -24,7 +24,7 @@ export function routeLabel(model: string | undefined, route: RouteInfo | undefin
   if (!route) return by;
   const why =
     route.classifier === "file"
-      ? "routing: file (APInex)"
+      ? "routing: file"
       : route.classifier === "jev" && route.task
         ? `routing: jev (${route.task}${route.difficulty ? `, ${DIFFICULTY[route.difficulty - 1] ?? route.difficulty}` : ""})`
         : "routing: default";

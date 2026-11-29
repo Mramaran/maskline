@@ -1,5 +1,0 @@
-{
-  "checked": "2026-11-29",
-  "note": "Models that answer conversations with a file, in the order they are tried. The ids come from APInex's pricing page (https://apinex.bond/pricing). None has been called yet, so the order is a starting point and the largest conversation they accept is unmeasured: run scripts/probe-apinex.ts before a release. They use APInex's daily free allowance.",
-  "models": ["free/glm-5.3", "free/deepseek-v4-pro-0813", "free/qwen-3.8-max"]
-}

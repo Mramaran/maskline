@@ -7,7 +7,7 @@ export type ChatReply = { reply: string; model?: string; route?: RouteInfo };
 export type ChatLeak = { error: "leak"; turn: number; leaks: Leak[] };
 export type ChatReceiptError = { error: ReceiptError };
 export type ChatResult = ChatReply | ChatLeak | ChatReceiptError | { error: string };
-export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean; filesReady: boolean; maxChars: number; maxTotalChars: number };
+export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean; maxChars: number; maxTotalChars: number };
 
 export async function getConfig(): Promise<PublicConfig | null> {
   try {
@@ -17,7 +17,6 @@ export async function getConfig(): Promise<PublicConfig | null> {
     return typeof j.serviceAddress === "string" &&
       typeof j.priceUqor === "string" &&
       typeof j.chatReady === "boolean" &&
-      typeof j.filesReady === "boolean" &&
       typeof j.maxChars === "number" &&
       typeof j.maxTotalChars === "number"
       ? (j as PublicConfig)

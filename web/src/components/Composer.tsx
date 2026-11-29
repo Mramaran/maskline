@@ -35,8 +35,6 @@ const FilePreview = memo(function FilePreview({ text, onSelect }: { text: string
 });
 
 type Props = {
-  /** True once the conversation holds a file, so sending goes to APInex. Shown here because the composer stays on screen. */
-  hasFile: boolean;
   draft: string;
   onDraft: (s: string) => void;
   preview: string;
@@ -128,11 +126,6 @@ export function Composer(p: Props) {
         p.onFile(file);
       }}
     >
-      {p.hasFile && (
-        <p className="file-route" role="note">
-          This conversation includes a file. If you send, the whole masked conversation goes to APInex.
-        </p>
-      )}
       {ready && (
         <FileChip
           name={ready.name}
