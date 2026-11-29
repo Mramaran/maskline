@@ -1,8 +1,8 @@
 // Jev on OpenRouter's Decisions API. Response shape confirmed against test/fixtures/jev-decision.json
 // (typesafe/jev-1.14, 2026-11-28): answers.task.choice is a label; answers.difficulty.score is a
 // decimal on the 0-4 scale of the criteria (expected index), so it is rounded and shifted to 1-5.
-import type { Turn } from "../src/lib/transcript";
-import { TASKS, type Answer, type Task } from "./_route";
+import type { Turn } from "../src/lib/transcript.js";
+import { TASKS, type Answer, type Task } from "./_route.js";
 
 const DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
 const STATE_TURNS = 3;

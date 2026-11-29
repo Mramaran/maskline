@@ -1,4 +1,4 @@
-import { LIMITS } from "../shared/limits";
+import { LIMITS } from "../shared/limits.js";
 
 export type Task = "chat" | "rewrite" | "extraction" | "code" | "reasoning";
 export const TASKS: readonly Task[] = ["chat", "rewrite", "extraction", "code", "reasoning"];

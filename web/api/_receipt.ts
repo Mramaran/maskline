@@ -1,7 +1,7 @@
 // Decides whether a transaction pays for, and commits to, exactly this masked conversation.
 // Checked in order; the first failure is returned.
-import { readReceipt, type Receipt } from "../src/lib/chain";
-import { parseAnyMemo, transcriptHash, type Turn } from "../src/lib/transcript";
+import { readReceipt, type Receipt } from "../src/lib/chain.js";
+import { parseAnyMemo, transcriptHash, type Turn } from "../src/lib/transcript.js";
 
 export type ReceiptError = "receipt_not_found" | "tx_failed" | "not_hybrid" | "not_paid" | "memo_mismatch" | "receipt_expired";
 export type ReceiptConfig = { serviceAddress: string; priceUqor: bigint; maxAgeMs: number };

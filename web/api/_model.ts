@@ -1,6 +1,6 @@
 // OpenRouter chat completions. Response shape confirmed against test/fixtures/openrouter-chat.json
 // (2026-11-28): reply text at choices[0].message.content, answering model at `model`.
-import type { Turn } from "../src/lib/transcript";
+import type { Turn } from "../src/lib/transcript.js";
 
 export type ModelClient = (system: string, turns: Turn[], models: string[]) => Promise<{ text: string; model: string }>;
 

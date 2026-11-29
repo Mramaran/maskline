@@ -1,13 +1,13 @@
-import { findLeaks } from "../shared/leakCheck";
-import { LIMITS } from "../shared/limits";
-import { fetchTx } from "../src/lib/chain";
-import { isFileConversation } from "../src/lib/message";
-import type { Turn } from "../src/lib/transcript";
-import { classify } from "./_jev";
-import { openRouterClient, RateLimited, type ModelClient } from "./_model";
-import { checkReceipt, type ReceiptError } from "./_receipt";
-import { maxTotalCharsFor, pickModels, type Answer, type FreeModel } from "./_route";
-import freeModels from "./free-models.json";
+import { findLeaks } from "../shared/leakCheck.js";
+import { LIMITS } from "../shared/limits.js";
+import { fetchTx } from "../src/lib/chain.js";
+import { isFileConversation } from "../src/lib/message.js";
+import type { Turn } from "../src/lib/transcript.js";
+import { classify } from "./_jev.js";
+import { openRouterClient, RateLimited, type ModelClient } from "./_model.js";
+import { checkReceipt, type ReceiptError } from "./_receipt.js";
+import { maxTotalCharsFor, pickModels, type Answer, type FreeModel } from "./_route.js";
+import freeModels from "./free-models.json" with { type: "json" };
 
 export const SYSTEM_PROMPT =
   "You are a helpful assistant. Text in square brackets with a label and a number, such as [PERSON_n], stands for a value hidden from you. Copy it exactly as written, brackets included, wherever you refer to it. Never guess what a hidden value is.";

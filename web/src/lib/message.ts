@@ -1,4 +1,4 @@
-import type { Turn } from "./transcript";
+import type { Turn } from "./transcript.js";
 
 /** Starts an attached file inside a user message. The server looks for it to know a file conversation. */
 const ATTACHED = "--- attached: ";

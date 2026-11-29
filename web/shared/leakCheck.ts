@@ -2,7 +2,7 @@
 // (src/lib/privateSpans.ts). The page and the server then look for them again before anything goes to the AI.
 // Hiding private data matters more than keeping ordinary text readable: if a format is unclear, it counts as private.
 // Names, addresses and other values without a format depend on the model.
-import { plainCopy } from "./plainCopy";
+import { plainCopy } from "./plainCopy.js";
 
 /** In order of priority: values that overlap are reported as one, with the first kind in this list. */
 const KINDS = ["email", "upi", "card", "pan", "phone", "ifsc", "id", "dob", "grouped", "digits"] as const;

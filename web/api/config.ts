@@ -1,8 +1,8 @@
 // GET /api/config: the public values the page needs to build a payment.
-import { LIMITS } from "../shared/limits";
-import { maxTotalCharsFor, type FreeModel } from "./_route";
-import { receiptConfigFromEnv } from "./chat";
-import freeModels from "./free-models.json";
+import { LIMITS } from "../shared/limits.js";
+import { maxTotalCharsFor, type FreeModel } from "./_route.js";
+import { receiptConfigFromEnv } from "./chat.js";
+import freeModels from "./free-models.json" with { type: "json" };
 
 type Env = Record<string, string | undefined>;
 export type PublicConfig = { serviceAddress: string; priceUqor: string; chatReady: boolean; maxChars: number; maxTotalChars: number };
