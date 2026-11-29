@@ -3,6 +3,7 @@ import { findLeaks, type Leak } from "../../shared/leakCheck";
 import { LIMITS } from "../../shared/limits";
 import { getConfig as realGetConfig, isLeak, isReply, type PublicConfig, type RouteInfo, type sendChat } from "../lib/api";
 import { fetchTx as realFetchTx, readReceipt } from "../lib/chain";
+import { EXAMPLE } from "../lib/example";
 import { extractFile, PasswordNeeded } from "../lib/extract";
 import type { Masker } from "../lib/masker";
 import { maskFile, remaskFile, type MaskedFile } from "../lib/maskFile";
@@ -124,6 +125,7 @@ export function ChatPage({
   const [attach, setAttach] = useState<AttachState | null>(null);
   /** The current attach run. A run whose controller is no longer this one never touches the page. */
   const attachRun = useRef<{ ctl: AbortController; file: File } | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
 
@@ -345,6 +347,12 @@ export function ChatPage({
     setMaskVersion((v) => v + 1);
   }
 
+  /** Only fills the message box: the user sees the masked preview and decides whether to pay. */
+  function onTry() {
+    setDraft(EXAMPLE.text);
+    input.current?.focus();
+  }
+
   function onNewChat() {
     stopAttach();
     masker.reset();
@@ -373,7 +381,7 @@ export function ChatPage({
         onNewChat={onNewChat}
         busy={busy}
       />
-      <Thread entries={entries} receipts={receipts} view={view} config={config} />
+      <Thread entries={entries} receipts={receipts} view={view} config={config} onTry={draft.trim() || busy || paid ? null : onTry} />
       {receipts.length > 0 && (
         <footer className="thread-foot">
           <span>
@@ -386,6 +394,7 @@ export function ChatPage({
         </footer>
       )}
       <Composer
+        inputRef={input}
         draft={draft}
         onDraft={setDraft}
         preview={preview}

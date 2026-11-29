@@ -115,7 +115,10 @@ mark.leak { background: var(--warn-bg); color: var(--warn); outline: 1px solid #
 .empty p { margin: 0 0 1rem; }
 .empty .empty-kicker { margin: 0 0 0.35rem; font-family: var(--mono); font-size: 0.78rem; color: var(--plum); }
 .empty-head { font-size: 1.35rem; font-weight: 500; color: var(--ink); line-height: 1.35; }
-.empty-example { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-family: var(--mono); font-size: 0.8rem; color: var(--ink-3); border-top: 1px dashed var(--rule-strong); padding-top: 1rem; }
+.empty-example { border-top: 1px dashed var(--rule-strong); padding-top: 1rem; }
+.empty-example dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.6rem 0.9rem; margin: 0 0 1rem; font-family: var(--mono); font-size: 0.8rem; }
+.empty-example dt { color: var(--ink-3); }
+.empty-example dd { margin: 0; }
 
 .thread-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--rule); font-size: 0.8rem; color: var(--ink-3); }
 

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { FILE_ACCEPT } from "../lib/extract";
 import { placeholdersIn } from "../lib/placeholders";
 import type { AttachState, LeakNotice } from "./ChatPage";
@@ -35,6 +35,7 @@ const FilePreview = memo(function FilePreview({ text, onSelect }: { text: string
 });
 
 type Props = {
+  inputRef: RefObject<HTMLTextAreaElement>;
   draft: string;
   onDraft: (s: string) => void;
   preview: string;
@@ -152,6 +153,7 @@ export function Composer(p: Props) {
         </div>
       )}
       <textarea
+        ref={p.inputRef}
         aria-label="Message"
         placeholder="Write your question. Personal details are masked before it's sent."
         value={p.draft}

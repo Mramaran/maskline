@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import tx from "../../test/fixtures/tx-hybrid.json";
 import { LIMITS } from "../../shared/limits";
+import { EXAMPLE } from "../lib/example";
 import type { Masker } from "../lib/masker";
 import { PasswordNeeded } from "../lib/extract";
 import type { MaskedFile } from "../lib/maskFile";
@@ -414,4 +415,29 @@ test("a reply too long for the server to take back refuses the follow-up before 
   await typeAndSend("why?");
   await screen.findByText(/An earlier answer is too long/);
   expect(w.payQuestion).toHaveBeenCalledTimes(1);
+});
+test("Try this puts the example in the message box, ready to edit, without paying or sending", async () => {
+  const w = wallet();
+  const send = vi.fn();
+  page({ wallet: w, send });
+  await connect();
+  await userEvent.click(screen.getByRole("button", { name: "Try this" }));
+  expect(screen.getByRole("textbox")).toHaveValue(EXAMPLE.text);
+  expect(screen.getByRole("textbox")).toHaveFocus();
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  expect(w.payQuestion).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+test("Try this never replaces text the user has typed", async () => {
+  page();
+  await userEvent.type(screen.getByRole("textbox"), "my own question");
+  expect(screen.getByRole("button", { name: "Try this" })).toBeDisabled();
+});
+test("Try this is off while a paid question waits for its retry", async () => {
+  page({ send: vi.fn().mockResolvedValue({ error: "model_failed" }) });
+  await connect();
+  await typeAndSend("hello");
+  await screen.findByRole("button", { name: "Try again (already paid)" });
+  await userEvent.clear(screen.getByRole("textbox"));
+  expect(screen.getByRole("button", { name: "Try this" })).toBeDisabled();
 });

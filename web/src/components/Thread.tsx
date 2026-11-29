@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from "react";
 import type { PublicConfig } from "../lib/api";
+import { EXAMPLE } from "../lib/example";
 import { placeholdersIn } from "../lib/placeholders";
 import { splitPlaceholders } from "../lib/splitPlaceholders";
 import { EXPLORER_TX, formatQor, routeLabel, shortHash, type ReceiptRow } from "../lib/receipts";
@@ -96,9 +97,16 @@ function Ledger({ receipt, price, stayed }: { receipt: ReceiptRow | undefined; p
   );
 }
 
-type Props = { entries: Entry[]; receipts: ReceiptRow[]; view: View; config: PublicConfig | null };
+type Props = {
+  entries: Entry[];
+  receipts: ReceiptRow[];
+  view: View;
+  config: PublicConfig | null;
+  /** Puts the example in the message box; null while that would replace typed text or a question is under way. */
+  onTry: (() => void) | null;
+};
 
-export function Thread({ entries, receipts, view, config }: Props) {
+export function Thread({ entries, receipts, view, config, onTry }: Props) {
   const price = config ? formatQor(config.priceUqor) : null;
   const pairs: { q: Entry; a: Entry | undefined }[] = [];
   for (let i = 0; i < entries.length; i += 2) pairs.push({ q: entries[i], a: entries[i + 1] });
@@ -113,13 +121,27 @@ export function Thread({ entries, receipts, view, config }: Props) {
           Names, emails, phone numbers and IDs are swapped for placeholders in this browser before your question leaves it. The answer comes back
           with the real values put back in, here, on your device.
         </p>
-        <p className="empty-example">
-          <span>Email Priya Raman about INV-20931</span>
-          <span aria-hidden="true">→</span>
-          <span>
-            Email <span className="ph">[PERSON_1]</span> about <span className="ph">[ID_1]</span>
-          </span>
-        </p>
+        <div className="empty-example">
+          <dl>
+            <dt>You write</dt>
+            <dd>{EXAMPLE.text}</dd>
+            <dt>AI will see</dt>
+            <dd>
+              {splitPlaceholders(EXAMPLE.masked).map((part, i) =>
+                part.placeholder ? (
+                  <span key={i} className="ph">
+                    {part.text}
+                  </span>
+                ) : (
+                  part.text
+                ),
+              )}
+            </dd>
+          </dl>
+          <button type="button" className="outline" onClick={onTry ?? undefined} disabled={onTry === null}>
+            Try this
+          </button>
+        </div>
       </section>
     );
   }
