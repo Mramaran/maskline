@@ -78,8 +78,9 @@ mark.leak { background: var(--warn-bg); color: var(--warn); outline: 1px solid #
 
 .thread { list-style: none; margin: 0; padding: 1.5rem 0 1rem; display: flex; flex-direction: column; gap: 2.25rem; flex: 1; }
 .turn { display: flex; flex-direction: column; gap: 0.55rem; }
-.turn-no { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-3); }
-.question { font-weight: 500; font-size: 1rem; line-height: 1.6; white-space: pre-wrap; }
+/* Your messages sit on the right in a bubble; the AI's answers use the full width on the left. */
+.turn-no { align-self: flex-end; font-family: var(--mono); font-size: 0.75rem; color: var(--ink-3); }
+.question { align-self: flex-end; box-sizing: border-box; max-width: 80%; min-width: 0; padding: 0.65rem 0.95rem; background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 16px 16px 4px 16px; font-weight: 500; font-size: 1rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ledger { display: flex; align-items: center; gap: 0.75rem; font-family: var(--mono); font-size: 0.75rem; color: var(--ink-3); }
 .ledger::before, .ledger::after { content: ""; flex: 1; border-top: 1px dashed var(--rule-strong); }
 .ledger:empty::after { display: none; }
@@ -175,6 +176,7 @@ mark.leak { background: var(--warn-bg); color: var(--warn); outline: 1px solid #
 }
 
 @media (max-width: 640px) {
+  .question { max-width: 90%; }
   .top, .chat { padding-left: 1rem; padding-right: 1rem; }
   .tagline { display: none; }
   .statusbar-row { flex-wrap: wrap; }
