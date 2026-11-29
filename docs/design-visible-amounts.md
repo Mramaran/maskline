@@ -34,6 +34,7 @@ Builder's calls, for the user to check:
 
 - The rule runs on the model's spans after `tightenSpans`, before anything is numbered or remembered, so an amount it lifts is never stored as a hidden value.
 - A joined value is cut at the amount. The leftover parts lose spaces at their ends, and a part with no letters or digits is dropped.
+- Two stricter limits, added after the privacy review. A value of two or more whole digits that starts with 0, such as `0042`, is not money. In a dated row, the end of a number written with spaces, such as `1 234.56`, is not an amount, because `234.56` alone would be wrong.
 - Chunks are cut only at line breaks, so a row is never split between chunks.
 - Rules 1 and 3 read any attached file's extracted text, not just tables and PDFs. Only lines in these exact shapes are affected.
 
@@ -64,6 +65,7 @@ A throwaway script tried the rules with the real model, for PDF dates like `2026
 ## Known limits
 
 - A short private number, such as a PIN, under "Amount" would be visible to the AI. Before paying, the user can check "Attached file as the AI will see it" and mask it by hand.
+- Some layouts still hide amounts. When a short number or a phone number comes just before the amount, such as `chq 004521 3271.00`, the model and a pattern can label them together as one value, or the model can label it PHONE. Rule 4 keeps all of it masked. In the privacy review, only 24 of 40 amounts were visible in one such file, so totals can be incomplete. Changing this needs the user's decision.
 - If a value was already masked elsewhere in the chat, an amount equal to it stays masked.
 - The on-chain policy names the masking model, which does not change. It does not say that this rule is used.
 

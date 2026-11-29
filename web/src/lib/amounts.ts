@@ -25,6 +25,8 @@ function isMoney(value: string, decimals?: number): boolean {
   if (value.length > MAX_MONEY) return false;
   const m = WHOLE.exec(value);
   if (!m || m[1].replace(/,/g, "").length > MAX_WHOLE_DIGITS) return false;
+  // "0042" is a PIN or an account number, not an amount. "0.50" is an amount.
+  if (/^0[\d,]/.test(m[1])) return false;
   return decimals === undefined || (m[2] ?? ".").length - 1 === decimals;
 }
 
@@ -38,6 +40,11 @@ function labelled(line: string): Range[] {
   return [{ start, end: start + value.length }];
 }
 
+/** True when `line[start, end)` is the end of a number written with spaces, such as "1 234.56": part of it would be a wrong amount. */
+function endsSpacedNumber(line: string, start: number, end: number): boolean {
+  return /^\d{3}\./.test(line.slice(start, end)) && /(?:^|\s)\d{1,3}\s+$/.test(line.slice(Math.max(0, start - 8), start));
+}
+
 /** The one or two amounts at the end of a line that starts with a date. */
 function datedRow(line: string): Range[] {
   const date = DATED.exec(line);
@@ -48,6 +55,7 @@ function datedRow(line: string): Range[] {
     let start = end;
     while (start > date[0].length && end - start <= MAX_MONEY && !/\s/.test(line[start - 1])) start--;
     if (start <= date[0].length || !/\s/.test(line[start - 1]) || !isMoney(line.slice(start, end), 2)) break;
+    if (endsSpacedNumber(line, start, end)) break;
     out.unshift({ start, end });
     end = start;
     while (end > 0 && /\s/.test(line[end - 1])) end--;

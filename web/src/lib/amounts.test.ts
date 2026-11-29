@@ -41,6 +41,9 @@ test.each([
   "Amount: ,120",
   "Amount: 120 paid",
   "My Amount: 120",
+  "Amount: 0042",
+  "Balance: 00123456",
+  "Credit: 00,123",
 ])("not an amount: %s", (line) => {
   expect(found(line)).toEqual([]);
 });
@@ -60,8 +63,23 @@ test.each([
   "2026-10-07 ref 412300063352.00",
   "Paid 2026-10-07 1216.00",
   "32/13/2026 paid 1216.00",
+  "2026-10-07 code 0042.00",
+  "2026-10-07 UPI 1 234.56",
+  "2026-10-07 UPI 12 345 678.00",
+  "2026-10-07 UPI 1 234.56 5 000.00",
 ])("not a dated row: %s", (line) => {
   expect(found(line)).toEqual([]);
+});
+
+test.each(["0", "0.00", "0.50"])("zero is still an amount: %s", (value) => {
+  expect(found(`Amount: ${value}`)).toEqual([value]);
+});
+
+test("a three-digit amount after a word, a long number or another amount still counts", () => {
+  expect(found("2026-10-07 UPI to X 942.00")).toEqual(["942.00"]);
+  expect(found("2026-10-07 ref 412300063352 942.00")).toEqual(["942.00"]);
+  expect(found("2026-10-07 UPI 250.00 100.00")).toEqual(["250.00", "100.00"]);
+  expect(found("2026-10-07 UPI 12 1216.00")).toEqual(["1216.00"]);
 });
 
 test("three numbers at the end: only the last two", () => {
