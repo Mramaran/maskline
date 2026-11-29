@@ -51,7 +51,7 @@ function maskLeaks(masker: Masker, m: { maskedName: string; maskedText: string }
 /**
  * Masks an attached file in this browser: the name, then the text chunk by chunk with the model (one vault for the
  * whole conversation), then once more without the model so a value first caught late is masked everywhere, then
- * leftover leaks. Rejects with an `AbortError` when `signal` is aborted.
+ * leftover leaks. Clear amounts in the text stay visible, so the AI can do sums. Rejects with an `AbortError` when `signal` is aborted.
  */
 export async function maskFile(
   masker: Masker,
@@ -65,7 +65,7 @@ export async function maskFile(
   const masked: string[] = [];
   for (const chunk of chunks) {
     if (signal?.aborted) throw aborted();
-    masked.push((await masker.mask(chunk)).masked);
+    masked.push((await masker.mask(chunk, { keepAmounts: true })).masked);
     onProgress?.(Math.round((masked.length / chunks.length) * 100));
     await nextTick();
   }

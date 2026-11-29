@@ -108,3 +108,12 @@ test("remaskFile applies a value masked by hand without running the model", asyn
   expect(again.maskedText).not.toContain("Chennai");
   expect(m.mask).not.toHaveBeenCalled();
 });
+
+test("amounts are kept in the file's text, not in its name", async () => {
+  const masker = fakeMasker();
+  await maskFile(masker, { name: "s.csv", text: `${"a".repeat(1500)}\n${"b".repeat(1500)}\n` });
+  const calls = vi.mocked(masker.mask).mock.calls as unknown[][];
+  expect(calls[0]).toEqual(["s.csv"]);
+  expect(calls).toHaveLength(3);
+  expect(calls.slice(1).map((c) => c[1])).toEqual([{ keepAmounts: true }, { keepAmounts: true }]);
+});

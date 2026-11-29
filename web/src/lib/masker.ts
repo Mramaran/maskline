@@ -1,4 +1,5 @@
 import { applyRedaction, createRedactor, createVault, withVaultSpans, type Span, type Vault } from "@newmean-ai/pii";
+import { keepAmounts } from "./amounts";
 import { addManual, applyManual, restoreManual, type ManualMap } from "./manualMask";
 import { placeholdersIn } from "./placeholders";
 import { tightenSpans } from "./tightenSpans";
@@ -22,7 +23,8 @@ function redactSpans(text: string, found: Span[], vault: Vault, keep?: ReadonlyS
 }
 
 export type Masker = {
-  mask(text: string): Promise<{ masked: string; count: number }>;
+  /** `keepAmounts`: for a file's text only. Amounts the model alone called FINANCIAL stay visible (see amounts.ts). */
+  mask(text: string, opts?: { keepAmounts?: boolean }): Promise<{ masked: string; count: number }>;
   maskAlso(value: string): void;
   /** Applies only what the vault and the hand-masked values already know; no model call. Safe on masked text. */
   remask(text: string): string;
@@ -44,8 +46,9 @@ export async function createMasker(opts: { modelUrl?: string; fetch?: typeof fet
   let manual: ManualMap = new Map();
 
   return {
-    async mask(text) {
-      const redacted = redactSpans(text, tightenSpans(text, await redactor.detect(text)), vault);
+    async mask(text, opts) {
+      const found = tightenSpans(text, await redactor.detect(text));
+      const redacted = redactSpans(text, opts?.keepAmounts ? keepAmounts(text, found) : found, vault);
       const masked = applyManual(redacted, manual);
       return { masked, count: new Set(placeholdersIn(masked)).size };
     },
