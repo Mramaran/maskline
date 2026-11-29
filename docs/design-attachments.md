@@ -2,6 +2,8 @@
 
 Date: 2026-11-28. Adds to [pay-per-question](design-pay-per-question.md) and [private AI chat](design.md). The second document lists "file upload" as out of scope; this design reverses that. Code lives in `maskline/web/`; paths below are relative to it. Tagged state before this work: `v0.2.0`.
 
+**Changed on 2026-11-29:** [APInex answers conversations with a file](design-apinex-files.md). Where the two documents differ, that one applies: these conversations skip Jev and never go to OpenRouter, and APInex needs a one-time top-up of at least $5. The size limits here were measured on OpenRouter models, not on APInex.
+
 ## Intent
 
 A user can attach a document, such as a bank statement, to a question and ask the AI about it. The promise stays the same as for typed text: the file is read and masked in the browser, and only masked text leaves it. The feature must cost nothing to run: no paid model, no paid parsing service, no new server.
@@ -122,7 +124,7 @@ A pure function `composeMessage(question, attachment | null): string` builds thi
 - Limits: `maxChars` 60,000 for user turns and the new total-size check, both answered with the existing 400 by `parseTurns`, which already runs before the receipt check (`api/chat.ts:49-67`).
 - `GET /api/config` also returns `maxChars` and `maxTotalChars`.
 - `pickModels` takes the conversation's total characters and leaves out models whose `maxInputChars` (new, optional field in `free-models.json`, set from probe 2) is smaller. `maxTotalChars` is set so that at least two models in the table always accept a conversation of that size; so the list is never empty because of size, and nobody pays for a conversation no model can take.
-- The leak check, the receipt gate, Jev and the model call are untouched. `max_tokens` stays 1,500.
+- The leak check and the receipt gate are untouched. Conversations with a file go to APInex and skip Jev (see [APInex file questions](design-apinex-files.md)). `max_tokens` is 4,000 for both providers.
 
 ### Transcript and verify
 

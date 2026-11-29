@@ -4,8 +4,7 @@ import type { Turn } from "./transcript";
 const ATTACHED = "--- attached: ";
 
 /**
- * The user message the AI sees and the receipt covers. The file comes first and the question last,
- * because Jev classifies the end of the conversation.
+ * The user message the AI sees and the receipt covers: the file first, the question last.
  */
 export function composeMessage(maskedQuestion: string, file: { maskedName: string; maskedText: string } | null): string {
   if (!file) return maskedQuestion;
