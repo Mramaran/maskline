@@ -14,3 +14,6 @@ test("labels routing", () => {
   expect(routeLabel("m", undefined)).toBe("answered by m");
   expect(routeLabel("m", { classifier: "jev", task: "code", difficulty: 3 } as any)).toBe("answered by m · routing: jev (code, moderate)");
 });
+test("labels file conversations", () => {
+  expect(routeLabel("free/glm-5.3", { task: null, difficulty: null, classifier: "file" })).toBe("answered by free/glm-5.3 · routing: file (APInex)");
+});

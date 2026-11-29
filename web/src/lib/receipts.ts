@@ -23,9 +23,11 @@ export function routeLabel(model: string | undefined, route: RouteInfo | undefin
   const by = model ? `answered by ${model}` : "";
   if (!route) return by;
   const why =
-    route.classifier === "jev" && route.task
-      ? `routing: jev (${route.task}${route.difficulty ? `, ${DIFFICULTY[route.difficulty - 1] ?? route.difficulty}` : ""})`
-      : "routing: default";
+    route.classifier === "file"
+      ? "routing: file (APInex)"
+      : route.classifier === "jev" && route.task
+        ? `routing: jev (${route.task}${route.difficulty ? `, ${DIFFICULTY[route.difficulty - 1] ?? route.difficulty}` : ""})`
+        : "routing: default";
   return by ? `${by} · ${why}` : why;
 }
 

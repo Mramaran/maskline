@@ -29,7 +29,7 @@ const fakeMasker: Masker = {
   reset: () => {},
 };
 const policyInfo = (sha: string) => async () => ({ id: 1, library: "x", modelSize: "medium", modelSha256: sha, labels: "PERSON" });
-const config = async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: true, maxChars: 60000, maxTotalChars: 250000 });
+const config = async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: true, filesReady: true, maxChars: 60000, maxTotalChars: 250000 });
 const wallet = (over: Partial<{ connect: any; payQuestion: any }> = {}) => ({
   connect: vi.fn().mockResolvedValue({ address: "qor1abc" }),
   payQuestion: vi.fn().mockResolvedValue({ txHash: TX, code: 0, shield: "shielded" }),
@@ -99,7 +99,7 @@ test("a model mismatch is refused before payment", async () => {
 });
 test("a server without an AI key is refused before payment", async () => {
   const w = wallet();
-  page({ wallet: w, getConfig: async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: false, maxChars: 60000, maxTotalChars: 250000 }) });
+  page({ wallet: w, getConfig: async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: false, filesReady: true, maxChars: 60000, maxTotalChars: 250000 }) });
   await connectAndType("hello");
   await userEvent.click(sendButton());
   await screen.findByText("The AI is not configured on this server.");
@@ -306,7 +306,7 @@ test("Review Focus 3: a file that pushes the conversation past its limit is refu
   page({
     wallet: w,
     send: vi.fn().mockResolvedValue({ reply: "ok" }),
-    getConfig: async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: true, maxChars: 60000, maxTotalChars: 100 }),
+    getConfig: async () => ({ serviceAddress: "qor1svc", priceUqor: "100000", chatReady: true, filesReady: true, maxChars: 60000, maxTotalChars: 100 }),
     extract: vi.fn().mockResolvedValue(read),
     maskAttachment: vi.fn().mockResolvedValue(big),
   });
@@ -373,4 +373,92 @@ test("Final review: a file dropped while a paid retry is pending is ignored", as
   await new Promise((r) => setTimeout(r, 50));
   expect(extract).not.toHaveBeenCalled();
   expect(screen.getByText(/Your payment is kept/)).toBeInTheDocument();
+});
+
+// ---- file conversations go to APInex ----
+
+const APINEX_NOTICE = "This conversation includes a file. If you send, the whole masked conversation goes to APInex.";
+const NO_FILES = "File questions are not configured on this server. Nothing was sent.";
+const configWith = (over: { chatReady?: boolean; filesReady?: boolean }) => async () => ({ ...(await config()), ...over });
+const withFile = () => ({ extract: vi.fn().mockResolvedValue(read), maskAttachment: vi.fn().mockResolvedValue(maskedS) });
+
+async function typeAndSend(text: string) {
+  await userEvent.type(screen.getByRole("textbox"), text);
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  await userEvent.click(sendButton());
+}
+async function attachAndSend(text: string) {
+  await attach(pdf());
+  await screen.findByText("1 page");
+  await typeAndSend(text);
+}
+
+test("the APInex notice shows before payment and stays for follow-ups", async () => {
+  const w = wallet();
+  page({ wallet: w, send: vi.fn().mockResolvedValue({ reply: "ok" }), ...withFile() });
+  await connect();
+  expect(screen.queryByText(APINEX_NOTICE)).toBeNull();
+  await attach(pdf());
+  // Inside the composer, which stays on screen in a long conversation.
+  expect(composer()).toContainElement(await screen.findByText(APINEX_NOTICE));
+  expect(w.payQuestion).not.toHaveBeenCalled();
+  await typeAndSend("total?");
+  await answer("ok");
+  expect(composer().querySelector(".file-chip")).toBeNull();
+  expect(screen.getByText(APINEX_NOTICE)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /new chat/i }));
+  expect(screen.queryByText(APINEX_NOTICE)).toBeNull();
+});
+test("removing an unsent file removes the notice", async () => {
+  page(withFile());
+  await connect();
+  await attach(pdf());
+  await screen.findByText(APINEX_NOTICE);
+  await userEvent.click(screen.getByRole("button", { name: "Remove the file" }));
+  expect(screen.queryByText(APINEX_NOTICE)).toBeNull();
+});
+test("a file question is refused before payment without APInex", async () => {
+  const w = wallet();
+  page({ wallet: w, getConfig: configWith({ filesReady: false }), ...withFile() });
+  await connect();
+  await attachAndSend("total?");
+  await screen.findByText(NO_FILES);
+  expect(w.payQuestion).not.toHaveBeenCalled();
+});
+test("a follow-up to a file question is refused without APInex too", async () => {
+  const w = wallet();
+  const props = { masker: fakeMasker, send: vi.fn().mockResolvedValue({ reply: "ok" }), readPolicy: policyInfo(`0x${SHA}`), wallet: w, fetchTx: async () => tx, ...withFile() };
+  const { rerender } = render(<ChatPage {...props} getConfig={config} />);
+  await connect();
+  await attachAndSend("total?");
+  await answer("ok");
+  const later = vi.fn(configWith({ filesReady: false }));
+  rerender(<ChatPage {...props} getConfig={later} />);
+  await waitFor(() => expect(later).toHaveBeenCalled());
+  await act(async () => void (await later.mock.results[0].value));
+  await typeAndSend("why?");
+  await screen.findByText(NO_FILES);
+  expect(w.payQuestion).toHaveBeenCalledTimes(1);
+});
+test("normal questions work without APInex", async () => {
+  const w = wallet();
+  page({ wallet: w, send: vi.fn().mockResolvedValue({ reply: "ok" }), getConfig: configWith({ filesReady: false }) });
+  await connect();
+  await typeAndSend("hello");
+  await answer("ok");
+  expect(w.payQuestion).toHaveBeenCalledTimes(1);
+});
+test("file questions work without OpenRouter", async () => {
+  const w = wallet();
+  page({ wallet: w, send: vi.fn().mockResolvedValue({ reply: "ok" }), getConfig: configWith({ chatReady: false }), ...withFile() });
+  await connect();
+  await attachAndSend("total?");
+  await answer("ok");
+  expect(w.payQuestion).toHaveBeenCalledTimes(1);
+});
+test("a rate limit names no model type", async () => {
+  page({ send: vi.fn().mockResolvedValue({ error: "rate_limited" }) });
+  await connect();
+  await typeAndSend("hello");
+  await screen.findByText("The AI service's usage limit was reached. Your payment is kept: try again.");
 });

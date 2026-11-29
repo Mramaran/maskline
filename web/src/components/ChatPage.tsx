@@ -6,7 +6,7 @@ import { fetchTx as realFetchTx, readReceipt } from "../lib/chain";
 import { extractFile, PasswordNeeded } from "../lib/extract";
 import type { Masker } from "../lib/masker";
 import { maskFile, remaskFile, type MaskedFile } from "../lib/maskFile";
-import { composeMessage } from "../lib/message";
+import { composeMessage, isFileConversation } from "../lib/message";
 import { placeholdersIn } from "../lib/placeholders";
 import { modelMatches, PolicyNotConfigured, readCurrentPolicy, type MaskPolicyInfo } from "../lib/policy";
 import { connect, payQuestion, WalletError, type WalletErrorReason } from "../lib/qorex";
@@ -71,7 +71,7 @@ export const WALLET_MESSAGES: Record<WalletErrorReason, string> = {
 };
 
 const AFTER_PAYMENT: Record<string, string> = {
-  rate_limited: "Free model limit reached.",
+  rate_limited: "The AI service's usage limit was reached.",
   model_failed: "The model did not answer.",
   not_configured: "The AI is not configured on this server.",
   receipt_not_found: "The server could not find your payment on chain yet.",
@@ -208,7 +208,9 @@ export function ChatPage({
   /** Reasons to refuse before QoreX is asked, so nobody pays for an answer they cannot get. */
   function refusal(next: Turn[]): string | null {
     if (!config) return "Could not reach the Maskline server. Nothing was sent.";
-    if (!config.chatReady) return "The AI is not configured on this server.";
+    if (isFileConversation(next)) {
+      if (!config.filesReady) return "File questions are not configured on this server. Nothing was sent.";
+    } else if (!config.chatReady) return "The AI is not configured on this server.";
     if (!masker.verified || policy.state === "loading" || (policy.state === "ok" && !policy.matches)) {
       return "The masking model does not match the on-chain policy, so nothing can be sent.";
     }
@@ -287,13 +289,15 @@ export function ChatPage({
     }
   }
 
+  // What Send would send now. The notice above the composer, the checks and the payment all use it.
+  const file = attach?.phase === "ready" ? attach : null;
+  const message = composeMessage(preview, file ? file.masked : null);
+  const next: Turn[] = [...turns, { role: "user", masked: message }];
+
   async function onSend() {
     if (!canSend || !address) return;
     setLeak(null);
     setNotice(null);
-    const file = attach?.phase === "ready" ? attach : null;
-    const message = composeMessage(preview, file ? file.masked : null);
-    const next: Turn[] = [...turns, { role: "user", masked: message }];
     const stop = refusal(next);
     if (stop) return setNotice(stop);
     if (findLeaks(message).length > 0) {
@@ -384,6 +388,7 @@ export function ChatPage({
         </footer>
       )}
       <Composer
+        hasFile={isFileConversation(next)}
         draft={draft}
         onDraft={setDraft}
         preview={preview}
