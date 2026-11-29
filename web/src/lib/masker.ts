@@ -2,6 +2,7 @@ import { applyRedaction, createRedactor, createVault, withVaultSpans, type Span,
 import { keepAmounts } from "./amounts";
 import { addManual, applyManual, restoreManual, type ManualMap } from "./manualMask";
 import { placeholdersIn } from "./placeholders";
+import { addPrivateSpans } from "./privateSpans";
 import { tightenSpans } from "./tightenSpans";
 
 const sameSpans = (x: Span[], y: Span[]) => x.length === y.length && x.every((s, i) => s.start === y[i].start && s.end === y[i].end);
@@ -48,7 +49,9 @@ export async function createMasker(opts: { modelUrl?: string; fetch?: typeof fet
   return {
     async mask(text, opts) {
       const found = tightenSpans(text, await redactor.detect(text));
-      const redacted = redactSpans(text, opts?.keepAmounts ? keepAmounts(text, found) : found, vault);
+      // Last, so that nothing uncovers a private value.
+      const spans = addPrivateSpans(text, opts?.keepAmounts ? keepAmounts(text, found) : found);
+      const redacted = redactSpans(text, spans, vault);
       const masked = applyManual(redacted, manual);
       return { masked, count: new Set(placeholdersIn(masked)).size };
     },

@@ -34,6 +34,7 @@ Builder's calls, for the user to check:
 
 - The rule runs on the model's spans after `tightenSpans`, before anything is numbered or remembered, so an amount it lifts is never stored as a hidden value.
 - A joined value is cut at the amount. The leftover parts lose spaces at their ends, and a part with no letters or digits is dropped.
+- Private formats always win (2026-11-29; the user: "PII masking is more imporatnt than the amount reveal"). They are hidden after this rule runs, so it cannot uncover them. A plain number of 7 or 8 digits is no longer money without commas or decimals, because it may be an account number. This narrows rule 2.
 - Two stricter limits, added after the privacy review. A value of two or more whole digits that starts with 0, such as `0042`, is not money. In a dated row, the end of a number written with spaces, such as `1 234.56`, is not an amount, because `234.56` alone would be wrong.
 - Chunks are cut only at line breaks, so a row is never split between chunks.
 - Rules 1 and 3 read any attached file's extracted text, not just tables and PDFs. Only lines in these exact shapes are affected.

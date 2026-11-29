@@ -1,9 +1,90 @@
-export type Leak = { kind: "email" | "card" | "digits"; start: number; end: number };
+// Private values with a recognisable format. The masker hides these before anything else, whatever the model found
+// (src/lib/privateSpans.ts). The page and the server then look for them again before anything goes to the AI.
+// Hiding private data matters more than keeping ordinary text readable: if a format is unclear, it counts as private.
+// Names, addresses and other values without a format depend on the model.
+
+/** In order of priority: values that overlap are reported as one, with the first kind in this list. */
+const KINDS = ["email", "upi", "card", "pan", "phone", "ifsc", "id", "dob", "grouped", "digits"] as const;
+export type Leak = { kind: (typeof KINDS)[number]; start: number; end: number };
 
 const PLACEHOLDER = /\[[A-Z][A-Z_0-9]*_\d+\]/g;
-const EMAIL = /[^\s@[\]]+@[^\s@[\]]+\.[A-Za-z]{2,}/g;
-const CARD = /(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g;
-const DIGITS = /\d{9,}/g;
+
+/** A space or dash inside a number, in any of the forms PDFs use. Never a line break. */
+const GAP = "[ \\t\\u00a0\\u2007\\u2009\\u202f\\-\\u2010-\\u2015]";
+const NOT_IN_WORD = "(?<![A-Za-z0-9])";
+const WORD_ENDS = "(?![A-Za-z0-9])";
+/** Not inside a longer number, and not the decimals of one. A comma may be a separator (350,98450 12345), so it does not count. */
+const NUMBER_STARTS = "(?<!\\d)(?<!\\d\\.)";
+/** Not the start of a number with one or two decimals, such as 1216.00. */
+const NOT_AMOUNT = "(?!\\d|\\.\\d{1,2}(?!\\d))";
+
+const CARD = new RegExp(`(?<!\\d)\\d(?:[ -]?\\d){12,18}${NOT_AMOUNT}`, "g");
+/** Any long number, and 7 or 8 digits without commas or decimals: it may be an account number. */
+const DIGITS = [/\d{9,}/g, new RegExp(`${NUMBER_STARTS}\\d{7,8}${NOT_AMOUNT}`, "g")];
+
+const TOKEN = /[A-Za-z0-9]{10,}/g;
+/** A PAN, also inside a longer run such as a GSTIN; the whole run is private. */
+const PAN = /[A-Za-z]{5}\d{4}[A-Za-z]/;
+const SPACED_PAN = new RegExp(`${NOT_IN_WORD}[A-Za-z]{5}${GAP}{0,3}\\d{4}${GAP}{0,3}[A-Za-z]${WORD_ENDS}`, "g");
+/** In a real PAN the fourth letter is the holder's type. Only checked in lower case, where "spent 2500 k" has the same shape. */
+const PAN_TYPE = /^[a-z]{3}[abcfghjlpte]/i;
+
+/** The ways ten digits are grouped in an Indian mobile number. Others, such as 3-2-5, also fit two amounts side by side. */
+const GROUPS = [[10], [5, 5], [3, 3, 4], [3, 4, 3], [4, 3, 3], [4, 6], [6, 4], [2, 4, 4], [3, 7], [2, 8], [5, 3, 2], [5, 2, 3], [2, 2, 2, 2, 2]];
+const DOTTED = [[5, 5], [3, 3, 4], [4, 3, 3]];
+const grouped = (groups: number[][], gap: string) => groups.map((g) => g.map((n) => `\\d{${n}}`).join(gap));
+const MOBILE = [...grouped(GROUPS, `${GAP}{1,3}`), ...grouped(DOTTED, "\\.")].join("|");
+const PHONES = [
+  new RegExp(`${NUMBER_STARTS}(?:\\(?(?:\\+|00)?91\\)?${GAP}{0,3})?(?:\\(?0\\)?${GAP}{0,3})?(?=[6-9])(?:${MOBILE})(?!\\d)`, "g"),
+  new RegExp(`${NUMBER_STARTS}\\(?0\\d{2,4}\\)?${GAP}{1,3}\\d{3,4}${GAP}?\\d{4}(?!\\d)`, "g"),
+  new RegExp(`(?<!\\d)\\+\\d(?:[ ()\\u00a0\\u2010-\\u2015-]{0,3}\\d){7,14}${NOT_AMOUNT}`, "g"),
+];
+
+/** Aadhaar, account and card numbers in groups of four. A card counts even if its check digit is wrong. */
+const GROUPED = new RegExp(`${NUMBER_STARTS}\\d{4}(?:${GAP}{1,3}\\d{4}){2,9}${NOT_AMOUNT}`, "g");
+const IFSC = new RegExp(`${NOT_IN_WORD}[A-Za-z]{4}0[A-Za-z0-9]{6}${WORD_ENDS}`, "g");
+/** Voter ID (three letters, seven digits) and passport (one letter, seven digits). */
+const IDS = [
+  new RegExp(`${NOT_IN_WORD}(?:[A-Za-z]{3}|[A-Za-z])\\d{7}${WORD_ENDS}`, "g"),
+  new RegExp(`${NOT_IN_WORD}[A-Z]${GAP}\\d{7}${NOT_AMOUNT}${WORD_ENDS}`, "g"),
+];
+
+/** A full date from 1900 to 2015 may be a date of birth. Later dates are left to the model: most are transaction dates. */
+const YEAR = "(?:19\\d\\d|200\\d|201[0-5])";
+const DAY_OR_MONTH = "(?:0?[1-9]|[12]\\d|3[01])";
+const MONTH_NAME = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\\.?";
+const BIRTH_DATES = [
+  `${DAY_OR_MONTH} ?[./-] ?${DAY_OR_MONTH} ?[./-] ?${YEAR}`,
+  `${YEAR} ?[./-] ?${DAY_OR_MONTH} ?[./-] ?${DAY_OR_MONTH}`,
+  `${DAY_OR_MONTH}(?:st|nd|rd|th)?[ -]${MONTH_NAME},?[ -]${YEAR}`,
+  `${NOT_IN_WORD}${MONTH_NAME} ${DAY_OR_MONTH}(?:st|nd|rd|th)?,? ${YEAR}`,
+].map((p) => new RegExp(`(?<!\\d)${p}(?!\\d)`, "gi"));
+
+/** An address is read outwards from its @, up to the lengths e-mail allows, so long text stays fast. */
+const MAX_ADDRESS = 254;
+const ADDRESS_CHAR = /[^\s@[\]]/;
+
+function addresses(plain: string): Leak[] {
+  const out: Leak[] = [];
+  for (let at = plain.indexOf("@"); at >= 0; at = plain.indexOf("@", at + 1)) {
+    let start = at;
+    while (start > 0 && at - start < MAX_ADDRESS && ADDRESS_CHAR.test(plain[start - 1])) start--;
+    let stop = at + 1;
+    while (stop < plain.length && stop - at <= MAX_ADDRESS && ADDRESS_CHAR.test(plain[stop])) stop++;
+    if (start === at) continue;
+    const after = plain.slice(at + 1, stop);
+    const domain = /^.+\.[A-Za-z]{2,}/.exec(after);
+    if (domain) {
+      out.push({ kind: "email", start, end: at + 1 + domain[0].length });
+      continue;
+    }
+    // A UPI ID has no dot after the @. What a placeholder hides is already masked.
+    const bank = /^[A-Za-z][A-Za-z0-9]+/.exec(after);
+    start = Math.max(start, plain.lastIndexOf("#", at - 1) + 1);
+    if (bank && start < at) out.push({ kind: "upi", start, end: at + 1 + bank[0].length });
+  }
+  return out;
+}
 
 function luhn(digits: string): boolean {
   let sum = 0;
@@ -18,21 +99,42 @@ function luhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-/** Pattern-shaped personal data left in masked text. Placeholders are never reported. */
+function isSpacedPan(value: string): boolean {
+  if (value === value.toUpperCase()) return true;
+  // "costs 1200 a month": a lone "a" or "i" is a word.
+  return PAN_TYPE.test(value) && !/[^A-Za-z0-9][ai]$/.test(value);
+}
+
+/** Pattern-shaped personal data in the text, in order and never overlapping. Placeholders are never reported. */
 export function findLeaks(text: string): Leak[] {
   // Keep offsets: overwrite placeholders with a character no rule matches.
   const plain = text.replace(PLACEHOLDER, (p) => "#".repeat(p.length));
-  const candidates: Leak[] = [];
-  for (const m of plain.matchAll(EMAIL)) candidates.push({ kind: "email", start: m.index, end: m.index + m[0].length });
-  for (const m of plain.matchAll(CARD)) {
-    if (luhn(m[0].replace(/[ -]/g, ""))) candidates.push({ kind: "card", start: m.index, end: m.index + m[0].length });
-  }
-  for (const m of plain.matchAll(DIGITS)) candidates.push({ kind: "digits", start: m.index, end: m.index + m[0].length });
+  const found: Leak[] = addresses(plain);
+  const add = (kind: Leak["kind"], patterns: RegExp[], accept: (value: string) => boolean = () => true) => {
+    for (const pattern of patterns) {
+      for (const m of plain.matchAll(pattern)) if (accept(m[0])) found.push({ kind, start: m.index, end: m.index + m[0].length });
+    }
+  };
+  add("card", [CARD], (v) => luhn(v.replace(/[ -]/g, "")));
+  add("pan", [TOKEN], (v) => PAN.test(v));
+  add("pan", [SPACED_PAN], isSpacedPan);
+  add("phone", PHONES);
+  add("ifsc", [IFSC]);
+  add("id", IDS);
+  add("dob", BIRTH_DATES);
+  add("grouped", [GROUPED]);
+  add("digits", DIGITS);
 
-  // Candidates are in priority order (email, card, digits); a later one never overlaps an earlier one.
-  const kept: Leak[] = [];
-  for (const c of candidates) {
-    if (!kept.some((k) => c.start < k.end && k.start < c.end)) kept.push(c);
+  // Overlapping values become one, so no part of either is left out.
+  const merged: Leak[] = [];
+  for (const l of found.sort((a, b) => a.start - b.start)) {
+    const last = merged.at(-1);
+    if (!last || l.start >= last.end) {
+      merged.push({ ...l });
+      continue;
+    }
+    last.end = Math.max(last.end, l.end);
+    if (KINDS.indexOf(l.kind) < KINDS.indexOf(last.kind)) last.kind = l.kind;
   }
-  return kept.sort((a, b) => a.start - b.start);
+  return merged;
 }

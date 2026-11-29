@@ -33,7 +33,7 @@ A user can attach a document, such as a bank statement, to a question and ask th
 
 - Free to run: parsing is in the browser; Vercel functions only receive text. Vercel's request body limit is 4.5 MB, and the whole conversation is re-sent on each question.
 - The masker (`@newmean-ai/pii` 1.7.2, `size: "medium"`) runs in the browser and is slow on long text. Its speed on a long statement is **not measured yet** (see "To measure first").
-- The server leak check (`shared/leakCheck.ts`) refuses e-mail addresses, Luhn-valid card numbers and any run of 9 or more digits. A statement is full of account and reference numbers.
+- The server leak check (`shared/leakCheck.ts`) refuses private values with a known format (listed under "Private formats" below). A statement is full of account and reference numbers.
 - Maskline is Apache-2.0. The reference projects below cannot be copied: DocCloak is AGPL-3.0 and ChainAim-Private-Outcome-AI is PolyForm Strict (source-available). Their approach is reused, their code is not. The earlier product name still appears nowhere.
 - Submission deadline is 2 Dec 2026; this is built before the deploy and README steps.
 
@@ -122,7 +122,13 @@ A pure function `composeMessage(question, attachment | null): string` builds thi
 - Limits: `maxChars` 60,000 for user turns and the new total-size check, both answered with the existing 400 by `parseTurns`, which already runs before the receipt check (`api/chat.ts:49-67`).
 - `GET /api/config` also returns `maxChars` and `maxTotalChars`.
 - `pickModels` takes the conversation's total characters and leaves out models whose `maxInputChars` (new, optional field in `free-models.json`, set from probe 2) is smaller. `maxTotalChars` is set so that at least two models in the table always accept a conversation of that size; so the list is never empty because of size, and nobody pays for a conversation no model can take.
-- The leak check and the receipt gate are untouched.
+- The receipt gate is untouched.
+- **Private formats** (added on 2026-11-29, after PANs were found reaching the AI; the user's rule is that hiding private data matters more than showing amounts). `shared/leakCheck.ts` knows: e-mail addresses and UPI IDs; cards; PANs (any case, with spaces or dashes, or inside a GSTIN); Indian mobile numbers in common groupings, landlines with an area code, and numbers that start with `+` and a country code; IFSC codes; voter IDs and passports; three or more groups of four digits (such as Aadhaar); any 9 or more digits in a row; 7 or 8 digits without commas or decimals (short account numbers); and full dates from 1900 to 2015 (possible dates of birth).
+  - The masker hides each of these whole, in files, file names and typed questions, whatever the model found and after the amount rule, so a private value always wins over an amount (`src/lib/privateSpans.ts`). The page checks again before payment, and the server before the AI call.
+  - Ordinary values with the same shape are hidden too, such as a 7-digit order number or an old date. They are restored in the answer.
+  - Not covered by a format: names, addresses, account numbers of 6 digits or fewer or split into unusual groups, birth dates after 2015 or with a two-digit year, PINs, OTPs and passwords. They depend on the model and the user's own check.
+  - `web/scripts/check-privacy.ts` (real model, made-up data, 2026-11-29): for each kind, 20 values in each of 5 files and 20 typed questions. All 15 kinds with a format were hidden (1,800 checks). So were all 120 addresses. **6 of 120 names stayed visible.** This is a test result, not a guarantee.
+  - Addresses are now read outwards from the `@`. Before, long text without spaces kept the leak check busy for 28 seconds in a test.
 - Added on 2026-11-29, after a paid file question got an empty reply, then a 429:
   - A conversation counts as a file conversation once any user message has a file, so follow-ups are included. It goes only to the models marked `attachments` in `free-models.json` (nemotron-3-ultra, nemotron-3.5-super-vl, ernie-5.5-flash) and skips Jev, whose answer would not be used.
   - `max_tokens` is 4,000 (it was 1,500). An empty reply tries the remaining models within the same paid request. All attempts share 45 seconds.
@@ -175,7 +181,7 @@ Before the UI is built, two short probes decide whether the limits above hold:
 ## Honest limits (for the README)
 
 - Only text is read. A scanned statement or a photo is refused.
-- The masker can miss a value. The leak check catches e-mail addresses, card numbers and long digit runs; it cannot catch a missed name or address. The user can read the masked file before paying and mask anything by hand.
+- The masker can miss a value. The leak check catches only the private formats listed above; it cannot catch a missed name or address. The user can read the masked file before paying and mask anything by hand.
 - Amounts that match exact rules are kept visible to the AI, so it can do sums, unless the same value was already masked elsewhere in the chat: see [visible amounts](design-visible-amounts.md). Those rules are not part of the on-chain policy, which names only the masking model. Anything else is up to the model: it often masks dates, usually leaves merchant names, and can still hide an amount in another layout, so a total can be wrong. A pattern of transactions can still say something about a person.
 - A formula with no saved result is empty; text inside pictures in a document is not read.
 

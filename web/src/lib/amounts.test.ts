@@ -44,6 +44,9 @@ test.each([
   "Amount: 0042",
   "Balance: 00123456",
   "Credit: 00,123",
+  "Amount: 12345678",
+  "Deposit: 9845012",
+  "Credit: +91984501",
 ])("not an amount: %s", (line) => {
   expect(found(line)).toEqual([]);
 });

@@ -27,6 +27,8 @@ function isMoney(value: string, decimals?: number): boolean {
   if (!m || m[1].replace(/,/g, "").length > MAX_WHOLE_DIGITS) return false;
   // "0042" is a PIN or an account number, not an amount. "0.50" is an amount.
   if (/^0[\d,]/.test(m[1])) return false;
+  // A long plain number may be an account number: an amount this large needs commas or decimals.
+  if (!m[2] && /^\d{7,}$/.test(m[1])) return false;
   return decimals === undefined || (m[2] ?? ".").length - 1 === decimals;
 }
 

@@ -83,7 +83,7 @@ read policy by eth_call  ◀─────────────────�
    - Wallet connect, sign-in, receipt, verify page.
 2. **Server** (`web/api/`, serverless functions; my call: Vercel, because the user has deployed there before).
    - `POST /api/session`: checks a `signArbitrary` signature with `verifyMessageWithChain`; returns a short-lived session token. Purpose: only wallets with a registered post-quantum key can spend the model budget.
-   - `POST /api/chat`: takes masked messages only. Runs a pattern leak check (email, card with Luhn, long digit runs); refuses with 422 if anything matches. Forwards to the model. Logs sizes and counts, never text.
+   - `POST /api/chat`: takes masked messages only. Runs a pattern leak check (the private formats in `web/shared/leakCheck.ts`; see [attachments](design-attachments.md)); refuses with 422 if anything matches. Forwards to the model. Logs sizes and counts, never text.
    - Model (the user's call, 2026-11-28): everything goes through OpenRouter with one `OPENROUTER_API_KEY`; no other model provider. Free models (id ends in `:free`) answer the chat. Jev (`typesafe/jev-*` through OpenRouter's Decisions API, `POST https://openrouter.ai/api/alpha/decisions`) reads the masked conversation and answers two questions: the task kind and the difficulty. A small table of free models, filled from the live `GET https://openrouter.ai/api/v1/models` list, turns those answers into an ordered list of up to three models, sent as OpenRouter's `models` fallback list. If Jev fails or times out, a default order is used. Conversations with a file skip Jev and use only the models marked `attachments` in the table, best quality first. The reply names the model that answered and how it was chosen, and the page shows both. System prompt tells the model to keep placeholders exactly as written.
    - Jev only ever sees masked text that has passed the leak check. Jev is not free (the `jev-1.13` page lists $0.042 per million input tokens), so the OpenRouter account needs credits. OpenRouter allows 20 free-model requests a minute, and 50 a day with under 10 credits purchased or 1,000 a day with 10 or more (docs read 2026-11-28).
    - A guest mode with a small daily cap lets jurors try the chat without a wallet.
@@ -116,7 +116,7 @@ read policy by eth_call  ◀─────────────────�
 
 ## Honest limits (go in the README)
 
-- Masking is a model: it misses some items (the library reports about 2% of PII characters on its public test with the medium model). The server leak check catches only pattern-shaped items.
+- Masking is a model: it misses some items (the library reports about 2% of PII characters on its public test with the medium model). Values with a known format (see [attachments](design-attachments.md)) are hidden before the model's results are used, and checked again by the page and the server. Names, addresses and other values without a format depend on the model: in a local check on 2026-11-29, 6 of 120 made-up names stayed visible. Users must check the preview before paying.
 - A receipt proves what transcript hash a wallet signed and when. It does not prove the server sent nothing else.
 - The restore map is not encrypted at rest; it is never stored.
 - Contract writes are classical. The post-quantum parts are the receipt transaction and the sign-in signature.
