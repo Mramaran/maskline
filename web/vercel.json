@@ -5,6 +5,8 @@
   },
   "rewrites": [
     { "source": "/lcd/:path*", "destination": "https://api-testnet.qore.host/:path*" },
-    { "source": "/verify", "destination": "/index.html" }
+    { "source": "/verify", "destination": "/index.html" },
+    { "source": "/terms", "destination": "/index.html" },
+    { "source": "/privacy", "destination": "/index.html" }
   ]
 }

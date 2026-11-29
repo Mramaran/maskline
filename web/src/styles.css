@@ -152,6 +152,20 @@ mark.leak { background: var(--warn-bg); color: var(--warn); outline: 1px solid #
 .verify-result p { margin: 0; }
 .verify-result dd { word-break: break-all; font-family: var(--mono); font-size: 0.82rem; }
 
+/* Terms, privacy policy and the disclaimer on every page */
+.legal { max-width: var(--col); width: 100%; margin: 0 auto; padding: 2rem 1.5rem 3rem; line-height: 1.65; color: var(--ink-2); overflow-wrap: anywhere; }
+.legal h1 { margin: 0 0 0.25rem; font-size: 1.6rem; font-weight: 500; color: var(--ink); }
+.legal h2 { margin: 1.75rem 0 0.4rem; font-size: 1.05rem; font-weight: 500; color: var(--ink); }
+.legal p { margin: 0 0 0.75rem; }
+.legal ul { margin: 0 0 0.75rem; padding-left: 1.3rem; }
+.legal li + li { margin-top: 0.35rem; }
+.legal code { font-family: var(--mono); font-size: 0.87em; }
+.legal .legal-note { margin: 1.25rem 0; padding: 0.8rem 1rem; background: var(--amber-bg); color: var(--ink); border-radius: 8px; }
+.site-foot { margin-top: auto; padding: 0.8rem 1.5rem; border-top: 1px solid var(--rule); font-size: 0.75rem; line-height: 1.5; color: var(--ink-3); }
+.site-foot p { max-width: calc(var(--col) - 3rem); margin: 0 auto; }
+.site-foot strong { color: var(--ink-2); font-weight: 500; }
+.site-foot .site-foot-links { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; margin-top: 0.3rem; }
+
 /* Mascot */
 .raccoon { display: block; flex: none; image-rendering: pixelated; }
 .raccoon.mood-leak { animation: startle 360ms steps(3) 1; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChatPage } from "./components/ChatPage";
+import { PrivacyPage, SiteFooter, TermsPage } from "./components/Legal";
 import { VerifyPage } from "./components/VerifyPage";
 import { sendChat } from "./lib/api";
 import { createMasker, type Masker } from "./lib/masker";
@@ -31,8 +32,17 @@ function ChatLoader() {
   return <ChatPage masker={masker} send={sendChat} />;
 }
 
+function Page({ path }: { path: string }) {
+  if (path.startsWith("/verify")) return <VerifyPage />;
+  if (path.startsWith("/terms")) return <TermsPage />;
+  if (path.startsWith("/privacy")) return <PrivacyPage />;
+  return <ChatLoader />;
+}
+
 export function App(): JSX.Element {
-  const onVerify = window.location.pathname.startsWith("/verify");
+  const path = window.location.pathname;
+  const onVerify = path.startsWith("/verify");
+  const onLegal = path.startsWith("/terms") || path.startsWith("/privacy");
   return (
     <div className="app">
       <header className="top">
@@ -41,7 +51,7 @@ export function App(): JSX.Element {
         </a>
         <span className="tagline">Your privacy buddy for AI, paid per question on QoreChain</span>
         <nav>
-          <a href="/" aria-current={onVerify ? undefined : "page"}>
+          <a href="/" aria-current={onVerify || onLegal ? undefined : "page"}>
             Chat
           </a>
           <a href="/verify" aria-current={onVerify ? "page" : undefined}>
@@ -49,7 +59,8 @@ export function App(): JSX.Element {
           </a>
         </nav>
       </header>
-      {onVerify ? <VerifyPage /> : <ChatLoader />}
+      <Page path={path} />
+      <SiteFooter />
     </div>
   );
 }

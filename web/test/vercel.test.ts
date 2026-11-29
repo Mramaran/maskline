@@ -12,3 +12,9 @@ test("the browser reaches testnet REST through /lcd, and /verify serves the app"
     { source: "/verify", destination: "/index.html" },
   ]));
 });
+test("/terms and /privacy serve the app", () => {
+  expect(cfg.rewrites).toEqual(expect.arrayContaining([
+    { source: "/terms", destination: "/index.html" },
+    { source: "/privacy", destination: "/index.html" },
+  ]));
+});
