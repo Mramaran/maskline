@@ -1,9 +1,10 @@
 import { expect, test, vi } from "vitest";
-import { handleChat } from "./chat";
+import { chatFromEnv, handleChat } from "./chat";
+import fileModels from "./file-models.json";
 import { RateLimited } from "./_model";
 import type { FreeModel } from "./_route";
 import fixture from "../test/fixtures/tx-hybrid.json";
-import { buildMemoV2, transcriptHash } from "../src/lib/transcript";
+import { buildMemoV2, transcriptHash, type Turn } from "../src/lib/transcript";
 
 const TX = "a".repeat(64);
 const ok = { turns: [{ role: "user", masked: "Hi, I'm [PERSON_1]" }], txHash: TX };
@@ -12,7 +13,7 @@ const deps = (over: Partial<Parameters<typeof handleChat>[1]> = {}): Parameters<
   model: async () => ({ text: "Hello [PERSON_1]", model: "a:free" }),
   classify: async () => ({ task: "chat" as const, difficulty: 2 as const }),
   verifyReceipt: async () => ({ ok: true as const }),
-  table, ...over,
+  table, files: null, ...over,
 });
 test("forwards masked turns and returns reply, model and route", async () => {
   const seen: any[] = [];
@@ -158,4 +159,65 @@ test("a model failure logs its reason code, never the text", async () => {
   spy.mockRestore();
   expect(JSON.parse(lines.at(-1)!)).toMatchObject({ status: 502, reason: "openrouter_empty_reply finish=length model=m" });
   expect(lines.join("")).not.toContain("PERSON_1");
+});
+
+// ---- file conversations: APInex only ----
+
+const fileTurns: Turn[] = [{ role: "user", masked: "--- attached: s.pdf ---\nrow\n--- end of attached file ---\n\ntotal?" }];
+const followUp: Turn[] = [...fileTurns, { role: "assistant", masked: "500" }, { role: "user", masked: "why?" }];
+/** Jev and the OpenRouter model, as spies. */
+const others = () => ({ classify: vi.fn(async () => null), model: vi.fn(async () => ({ text: "wrong", model: "wrong" })) });
+
+test.each([["the first question", fileTurns], ["a follow-up", followUp]])("a file conversation goes only to the file models: %s", async (_name, turns) => {
+  const o = others();
+  const seen: unknown[] = [];
+  const files = { model: async (_s: string, t: Turn[], m: string[]) => { seen.push(t, m); return { text: "500", model: m[0] }; }, models: ["f1", "f2"] };
+  const r = await handleChat({ turns, txHash: TX }, deps({ ...o, files }));
+  expect(r).toEqual({ status: 200, json: { reply: "500", model: "f1", route: { task: null, difficulty: null, classifier: "file" } } });
+  expect(seen).toEqual([turns, ["f1", "f2"]]);
+  expect(o.classify).not.toHaveBeenCalled();
+  expect(o.model).not.toHaveBeenCalled();
+});
+test.each([[502, new Error("apinex_timeout model=f1")], [429, new RateLimited()]])("a file model failure never falls back: %i", async (status, error) => {
+  const o = others();
+  const r = await handleChat({ turns: fileTurns, txHash: TX }, deps({ ...o, files: { model: async () => { throw error; }, models: ["f1"] } }));
+  expect(r.status).toBe(status);
+  expect(o.classify).not.toHaveBeenCalled();
+  expect(o.model).not.toHaveBeenCalled();
+});
+test("a missing provider is refused before the receipt is read", async () => {
+  const verifyReceipt = vi.fn(async () => ({ ok: true as const }));
+  const files = { model: async () => ({ text: "x", model: "f1" }), models: ["f1"] };
+  const refused = { status: 503, json: { error: "not_configured" } };
+  expect(await handleChat({ turns: fileTurns, txHash: TX }, deps({ verifyReceipt, files: null }))).toEqual(refused);
+  expect(await handleChat(ok, deps({ verifyReceipt, model: null, files }))).toEqual(refused);
+  expect(verifyReceipt).not.toHaveBeenCalled();
+});
+test("a leak in a file conversation is refused first", async () => {
+  const turns = [{ role: "user", masked: fileTurns[0].masked.replace("row", "kim@example.com") }];
+  expect((await handleChat({ turns, txHash: TX }, deps({ files: null }))).status).toBe(422);
+});
+test("a file conversation works with no OpenRouter models", async () => {
+  const files = { model: async () => ({ text: "500", model: "f1" }), models: ["f1"] };
+  expect((await handleChat({ turns: fileTurns, txHash: TX }, deps({ table: [], model: null, files }))).status).toBe(200);
+});
+test.each<[string, Record<string, string>]>([
+  ["both keys", { OPENROUTER_API_KEY: "k", APINEX_API_KEY: "a" }],
+  ["only the APInex key", { APINEX_API_KEY: "a" }],
+])("with %s, a paid file question calls only the chain and APInex", async (_name, env) => {
+  const tx = await paidTx(fileTurns);
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const f = (async (u: unknown, init?: RequestInit) => {
+    calls.push({ url: String(u), init });
+    return String(u).includes("/cosmos/tx/") ? Response.json(tx) : Response.json({ choices: [{ message: { content: "500" } }] });
+  }) as typeof fetch;
+  expect((await chatFromEnv({ turns: fileTurns, txHash: TX }, env, f, NOW, 0)).status).toBe(200);
+  expect(calls.some((c) => c.url.includes("openrouter.ai"))).toBe(false);
+  const last = calls.at(-1)!;
+  expect(last.url).toBe("https://api.apinex.bond/v1/chat/completions");
+  expect((last.init!.headers as Record<string, string>).authorization).toBe("Bearer a");
+  expect(JSON.parse(String(last.init!.body)).model).toBe("free/glm-5.3");
+});
+test("the shipped file models", () => {
+  expect(fileModels.models).toEqual(["free/glm-5.3", "free/deepseek-v4-pro-0813", "free/qwen-3.8-max"]);
 });

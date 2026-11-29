@@ -1,11 +1,14 @@
 import { findLeaks } from "../shared/leakCheck";
 import { LIMITS } from "../shared/limits";
 import { fetchTx } from "../src/lib/chain";
+import { isFileConversation } from "../src/lib/message";
 import type { Turn } from "../src/lib/transcript";
+import { apinexClient } from "./_apinex";
 import { classify } from "./_jev";
 import { openRouterClient, RateLimited, type ModelClient } from "./_model";
 import { checkReceipt, type ReceiptError } from "./_receipt";
-import { maxTotalCharsFor, pickModels, type Answer, type FreeModel } from "./_route";
+import { maxTotalCharsFor, pickModels, type Answer, type FreeModel, type Route } from "./_route";
+import fileModels from "./file-models.json";
 import freeModels from "./free-models.json";
 
 export const SYSTEM_PROMPT =
@@ -14,10 +17,13 @@ export const SYSTEM_PROMPT =
 export { LIMITS };
 
 export type ChatDeps = {
-  model: ModelClient;
+  /** Normal questions (OpenRouter); null without its key. */
+  model: ModelClient | null;
   classify: (turns: Turn[]) => Promise<Answer | null>;
   verifyReceipt: (turns: Turn[], txHash: string) => Promise<{ ok: true } | { ok: false; error: ReceiptError }>;
   table: FreeModel[];
+  /** Conversations with a file (APInex); null without its key. They never use `model` or `classify`. */
+  files: { model: ModelClient; models: string[] } | null;
 };
 
 const TX_HASH = /^(0x)?[0-9a-fA-F]{64}$/;
@@ -66,35 +72,40 @@ export async function handleChat(body: unknown, deps: ChatDeps): Promise<Result>
     }
   }
 
+  const hasFile = isFileConversation(turns);
+  const files = hasFile ? deps.files : null;
+  const client = hasFile ? files?.model : deps.model;
+  if (!client) {
+    log({ ...size, status: 503, reason: "not_configured" });
+    return { status: 503, json: { error: "not_configured" } };
+  }
+
   const paid = await deps.verifyReceipt(turns, txHash);
   if (!paid.ok) {
     log({ ...size, status: 402, receipt: paid.error });
     return { status: 402, json: { error: paid.error } };
   }
 
-  let answer: Answer | null = null;
-  try {
-    answer = await deps.classify(turns);
-  } catch {
-    answer = null;
-  }
-  const route = pickModels(deps.table, answer, size.chars);
+  const route: Route = files
+    ? { task: null, difficulty: null, classifier: "file", models: files.models }
+    : pickModels(deps.table, await deps.classify(turns).catch(() => null), size.chars);
   const routeInfo = { task: route.task, difficulty: route.difficulty, classifier: route.classifier };
+  const logInfo = { ...routeInfo, ...(files ? { provider: "apinex" } : {}) };
   if (route.models.length === 0) {
-    log({ ...size, ...routeInfo, status: 503 });
+    log({ ...size, ...logInfo, status: 503 });
     return { status: 503, json: { error: "no_models" } };
   }
 
   try {
-    const { text, model } = await deps.model(SYSTEM_PROMPT, turns, route.models);
-    log({ ...size, ...routeInfo, model, status: 200 });
+    const { text, model } = await client(SYSTEM_PROMPT, turns, route.models);
+    log({ ...size, ...logInfo, model, status: 200 });
     return { status: 200, json: { reply: text, model, route: routeInfo } };
   } catch (e) {
     if (e instanceof RateLimited) {
-      log({ ...size, ...routeInfo, status: 429 });
+      log({ ...size, ...logInfo, status: 429 });
       return { status: 429, json: { error: "rate_limited" } };
     }
-    log({ ...size, ...routeInfo, status: 502, reason: e instanceof Error ? e.message.slice(0, 160) : "unknown" });
+    log({ ...size, ...logInfo, status: 502, reason: e instanceof Error ? e.message.slice(0, 160) : "unknown" });
     return { status: 502, json: { error: "model_failed" } };
   }
 }
@@ -104,12 +115,15 @@ export const DEFAULT_JEV_MODEL = "typesafe/jev-1.14";
 
 type Env = Record<string, string | undefined>;
 
-/** Wires the real OpenRouter clients from environment variables. No key: 503, nothing is called. */
 export const DEFAULT_SERVICE_ADDRESS = "qor19yz9xyqmjf3cwmnxxw8c8300ymtufwra8pz90d";
 export const DEFAULT_PRICE_UQOR = "100000";
 const RECEIPT_MAX_AGE_MS = 15 * 60 * 1000;
 const DEFAULT_REST = "https://api-testnet.qore.host";
 
+/**
+ * Wires the real clients from environment variables. Each kind of question needs only its own provider's key.
+ * Neither key: 503, nothing is called.
+ */
 export async function chatFromEnv(
   body: unknown,
   env: Env,
@@ -118,20 +132,22 @@ export async function chatFromEnv(
   retryDelayMs = 1000,
 ): Promise<Result> {
   const key = env.OPENROUTER_API_KEY?.trim();
-  if (!key) {
+  const filesKey = env.APINEX_API_KEY?.trim();
+  if (!key && !filesKey) {
     log({ status: 503, reason: "not_configured" });
     return { status: 503, json: { error: "not_configured" } };
   }
   const jevModel = env.JEV_MODEL?.trim() || DEFAULT_JEV_MODEL;
   return handleChat(body, {
-    model: openRouterClient({ key, fetch: f, referer: env.APP_URL }),
-    classify: (turns) => classify(turns, { key, model: jevModel, fetch: f }),
+    model: key ? openRouterClient({ key, fetch: f, referer: env.APP_URL }) : null,
+    classify: async (turns) => (key ? classify(turns, { key, model: jevModel, fetch: f }) : null),
     verifyReceipt: async (turns, txHash) => {
       const tx = await fetchTx(txHash, { tries: 4, delayMs: retryDelayMs, fetch: f, rest: env.QORE_REST_URL?.trim() || DEFAULT_REST });
       const r = await checkReceipt(tx, turns, receiptConfigFromEnv(env), nowMs);
       return r.ok ? { ok: true } : r;
     },
     table: freeModels.models as FreeModel[],
+    files: filesKey ? { model: apinexClient({ key: filesKey, fetch: f }), models: fileModels.models } : null,
   });
 }
 

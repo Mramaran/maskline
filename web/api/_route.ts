@@ -6,7 +6,7 @@ export const TASKS: readonly Task[] = ["chat", "rewrite", "extraction", "code", 
 /** `maxInputChars`: the largest conversation (masked characters) the model answered in the long-input probe; none means no known limit. */
 export type FreeModel = { id: string; quality: 1 | 2 | 3 | 4 | 5; tasks: Task[]; maxInputChars?: number };
 export type Answer = { task: Task; difficulty: 1 | 2 | 3 | 4 | 5 };
-export type Route = { task: Task | null; difficulty: number | null; classifier: "jev" | "default"; models: string[] };
+export type Route = { task: Task | null; difficulty: number | null; classifier: "jev" | "default" | "file"; models: string[] };
 
 const MAX_MODELS = 3;
 
