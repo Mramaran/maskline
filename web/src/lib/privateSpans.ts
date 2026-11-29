@@ -19,17 +19,26 @@ const LABELS: Record<Leak["kind"], Label> = {
  * of it, so nothing that was covered is uncovered. Runs after `keepAmounts`, so a private value always wins over an amount.
  */
 export function addPrivateSpans(text: string, spans: readonly Span[]): Span[] {
-  let out = [...spans];
-  for (const leak of findLeaks(text)) {
-    let { start, end } = leak;
-    for (;;) {
-      const touching = out.filter((s) => s.start < end && start < s.end);
-      if (touching.length === 0) break;
-      out = out.filter((s) => !touching.includes(s));
-      start = Math.min(start, ...touching.map((s) => s.start));
-      end = Math.max(end, ...touching.map((s) => s.end));
+  const leaks = findLeaks(text).map((l): Span => ({ start: l.start, end: l.end, label: LABELS[l.kind], source: "regex" }));
+  const own = new Set<Span>(leaks);
+  const out: Span[] = [];
+  let holdsPrivate = false; // whether the last span in `out` holds a private value
+  for (const s of [...spans, ...leaks].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    const last = out.at(-1);
+    if (!last || s.start >= last.end || !(holdsPrivate || own.has(s))) {
+      out.push(s);
+      holdsPrivate = own.has(s);
+      continue;
     }
-    out.push({ start, end, label: LABELS[leak.kind], source: "regex" });
+    const leak = holdsPrivate ? last : s;
+    const other = holdsPrivate ? s : last;
+    const start = last.start;
+    const end = Math.max(last.end, s.end);
+    let label = leak.label;
+    // The library shortens some dates of birth, which would uncover the rest of a span that holds more than the date.
+    if (label === "DATE_OF_BIRTH" && end - start > leak.end - leak.start) label = other.label === "DATE_OF_BIRTH" ? "ID_NUMBER" : other.label;
+    out[out.length - 1] = { start, end, label, source: "regex" };
+    holdsPrivate = true;
   }
-  return out.sort((a, b) => a.start - b.start);
+  return out;
 }

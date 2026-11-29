@@ -1,4 +1,4 @@
-import type { Span } from "@newmean-ai/pii";
+import { applyRedaction, createVault, type Span } from "@newmean-ai/pii";
 import { expect, test } from "vitest";
 import { addPrivateSpans } from "./privateSpans";
 
@@ -39,4 +39,20 @@ test("other spans are left alone, in order", () => {
   const t = "Ravi Kumar, ABCPK1234F, Chennai";
   const found = addPrivateSpans(t, [span(t, "Ravi Kumar", "PERSON"), span(t, "Chennai", "ADDRESS")]);
   expect(values(t, found)).toEqual([["Ravi Kumar", "PERSON"], ["ABCPK1234F", "ID_NUMBER"], ["Chennai", "ADDRESS"]]);
+});
+
+test("a date joined to more text does not get the date label, which the library shortens", () => {
+  const t = "Born 2010-01-15T10:30 at 12 MG Road Pune";
+  const found = addPrivateSpans(t, [span(t, "2010-01-15T10:30 at 12 MG Road Pune", "ADDRESS")]);
+  expect(values(t, found)).toEqual([["2010-01-15T10:30 at 12 MG Road Pune", "ADDRESS"]]);
+  expect(applyRedaction(t, found, { vault: createVault() })).toBe("Born [ADDRESS_1]");
+});
+
+test("one value can join several spans, and many values are added quickly", () => {
+  const t = "Ravi 98450 12345 Pune";
+  expect(values(t, addPrivateSpans(t, [span(t, "Ravi 98450", "PERSON"), span(t, "12345 Pune", "ADDRESS")]))).toEqual([["Ravi 98450 12345 Pune", "PHONE"]]);
+  const long = "M1234567 ".repeat(27_000);
+  const started = Date.now();
+  expect(addPrivateSpans(long, [])).toHaveLength(27_000);
+  expect(Date.now() - started).toBeLessThan(1000);
 });
