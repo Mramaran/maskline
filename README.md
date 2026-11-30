@@ -4,10 +4,13 @@
 
 Maskline is an AI chat that replaces personal details with placeholders **in your browser** before anything is sent. The AI sees `[PERSON_1]` instead of the name, and your browser puts the real values back into the answer. Each question is paid for with one hybrid post-quantum signed transaction on the QoreChain testnet. That transaction is also your receipt for the exact masked text you sent.
 
+- **Demo video (2:26):** https://youtu.be/XVgrn2j9aOM
 - **Live app:** https://maskline-seven.vercel.app/
 - **Check a receipt, no wallet needed:** https://maskline-seven.vercel.app/verify
 
 Built for the QoreChain *Build Before Q-Day* hackathon, in the Quantum Pass track. It's a demo, not a commercial product, and it uses test QOR, which has no value. **Masking can miss things, so use made-up data only and check the preview before you pay.**
+
+[![Watch the Maskline demo video on YouTube (2:26)](docs/demo-video.jpg)](https://youtu.be/XVgrn2j9aOM)
 
 ## Example
 
