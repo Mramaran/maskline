@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1190" width="1600" height="1190" role="img" aria-labelledby="t d">
+  <title id="t">Maskline architecture</title>
+  <desc id="d">The browser masks the question and file, the user checks the preview, and QoreX sends a hybrid-signed payment to the QoreChain testnet. The browser sends the masked text and transaction ID to the server. The server checks for private data, checks the payment, chooses free models and asks the AI through OpenRouter. The browser puts the real values back. Later, the verify page compares a saved transcript with its receipt.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#7a2e5c"/></marker>
+    <marker id="arrow-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5c4650"/></marker>
+    <style>
+      text { font-family: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #2a1a22; }
+      .zone { stroke-width: 2; }
+      .zone-name { font-size: 27px; font-weight: 700; }
+      .zone-note { font-size: 19px; fill: #5c4650; }
+      .box { fill: #ffffff; stroke: #dcc6c6; stroke-width: 2; }
+      .name { font-size: 23px; font-weight: 600; }
+      .sub { font-size: 18px; fill: #5c4650; }
+      .num { fill: #7a2e5c; }
+      .num-text { font-size: 19px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+      .flow { fill: none; stroke: #7a2e5c; stroke-width: 3.5; }
+      .read { fill: none; stroke: #5c4650; stroke-width: 2.5; stroke-dasharray: 8 7; }
+      .label { font-size: 18px; font-weight: 600; fill: #7a2e5c; }
+      .label-read { font-size: 18px; fill: #5c4650; }
+      .mid { text-anchor: middle; }
+      .end { text-anchor: end; }
+      .tag { fill: #ffffff; stroke: #7a2e5c; stroke-width: 1.5; }
+      .pq { fill: #eef4ea; stroke: #4f7a3a; stroke-width: 2; }
+      .pq-text { font-size: 18px; font-weight: 600; fill: #3d622c; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1190" rx="24" fill="#fbf7f4"/>
+
+  <!-- QoreChain -->
+  <rect class="zone" x="40" y="40" width="1520" height="250" rx="20" fill="#f3f7f0" stroke="#4f7a3a"/>
+  <text class="zone-name" x="70" y="84">QoreChain testnet</text>
+  <text class="zone-note" x="334" y="84">Public. Stores a hash of the masked chat, not the chat itself.</text>
+
+  <rect class="box" x="130" y="112" width="436" height="148" rx="14"/>
+  <text class="name" x="154" y="150">MaskPolicy contract</text>
+  <text class="sub" x="154" y="182">Records the masking model's SHA-256</text>
+  <text class="sub" x="154" y="210">Set up with classical EVM transactions,</text>
+  <text class="sub" x="154" y="236">which are not post-quantum</text>
+
+  <rect class="box" x="590" y="112" width="930" height="148" rx="14"/>
+  <text class="name" x="614" y="150">One payment, which is also the receipt</text>
+  <text class="sub" x="614" y="182">MsgSend with a SHA-256 of the exact masked conversation in its memo</text>
+  <rect class="pq" x="614" y="202" width="226" height="40" rx="20"/>
+  <text class="pq-text mid" x="727" y="228">secp256k1, 64 bytes</text>
+  <text class="name mid" x="857" y="230">+</text>
+  <rect class="pq" x="874" y="202" width="264" height="40" rx="20"/>
+  <text class="pq-text mid" x="1006" y="228">ML-DSA-87, 4,627 bytes</text>
+  <text class="name mid" x="1160" y="230">=</text>
+  <rect x="1182" y="202" width="310" height="40" rx="20" fill="#4f7a3a"/>
+  <text class="pq-text mid" x="1337" y="228" style="fill:#ffffff">Hybrid signature verified</text>
+
+  <!-- Browser -->
+  <rect class="zone" x="40" y="400" width="620" height="730" rx="20" fill="#f8eff4" stroke="#7a2e5c"/>
+  <text class="zone-name" x="130" y="444">Your browser</text>
+  <text class="zone-note" x="130" y="474">The original file and list of real values stay here.</text>
+
+  <rect class="box" x="130" y="500" width="430" height="92" rx="14"/>
+  <circle class="num" cx="164" cy="533" r="17"/><text class="num-text" x="164" y="540">1</text>
+  <text class="name" x="194" y="541">Mask the question and file</text>
+  <text class="sub" x="194" y="571">Local AI model + private format rules</text>
+
+  <rect class="box" x="130" y="620" width="430" height="92" rx="14"/>
+  <circle class="num" cx="164" cy="653" r="17"/><text class="num-text" x="164" y="660">2</text>
+  <text class="name" x="194" y="661">Check the masked preview</text>
+  <text class="sub" x="194" y="691">Hide anything it missed</text>
+
+  <rect class="box" x="130" y="740" width="430" height="92" rx="14"/>
+  <circle class="num" cx="164" cy="773" r="17"/><text class="num-text" x="164" y="780">3</text>
+  <text class="name" x="194" y="781">Pay with QoreX</text>
+  <text class="sub" x="194" y="811">The wallet makes both signatures</text>
+
+  <rect class="box" x="130" y="880" width="430" height="92" rx="14"/>
+  <circle class="num" cx="164" cy="913" r="17"/><text class="num-text" x="164" y="920">9</text>
+  <text class="name" x="194" y="921">Put the real values back</text>
+  <text class="sub" x="194" y="951">In this page's memory only</text>
+
+  <rect class="box" x="130" y="1012" width="430" height="92" rx="14" stroke-dasharray="8 7"/>
+  <text class="name" x="154" y="1053">Later: verify page</text>
+  <text class="sub" x="154" y="1083">Saved transcript vs receipt, no wallet needed</text>
+
+  <!-- Server -->
+  <rect class="zone" x="720" y="400" width="430" height="730" rx="20" fill="#ffffff" stroke="#2a1a22"/>
+  <text class="zone-name" x="760" y="444">Maskline server</text>
+  <text class="zone-note" x="760" y="474">Vercel. Doesn't get the list of real values.</text>
+
+  <rect class="box" x="760" y="500" width="320" height="92" rx="14"/>
+  <circle class="num" cx="794" cy="533" r="17"/><text class="num-text" x="794" y="540">5</text>
+  <text class="name" x="824" y="541">Check for private data</text>
+  <text class="sub" x="824" y="571">Known formats only</text>
+
+  <rect class="box" x="760" y="616" width="320" height="140" rx="14"/>
+  <circle class="num" cx="794" cy="653" r="17"/><text class="num-text" x="794" y="660">6</text>
+  <text class="name" x="824" y="661">Check the payment</text>
+  <text class="sub" x="824" y="691">Succeeded, hybrid-verified,</text>
+  <text class="sub" x="824" y="715">price paid, exact text,</text>
+  <text class="sub" x="824" y="739">15 minutes or newer</text>
+
+  <rect class="box" x="760" y="776" width="320" height="92" rx="14"/>
+  <circle class="num" cx="794" cy="809" r="17"/><text class="num-text" x="794" y="816">7</text>
+  <text class="name" x="824" y="817">Choose free models</text>
+  <text class="sub" x="824" y="847">Files skip Jev</text>
+
+  <rect class="box" x="760" y="896" width="320" height="92" rx="14"/>
+  <circle class="num" cx="794" cy="929" r="17"/><text class="num-text" x="794" y="936">8</text>
+  <text class="name" x="824" y="937">Ask the AI</text>
+  <text class="sub" x="824" y="967">Up to 3 models, in order</text>
+
+  <!-- AI services -->
+  <rect class="zone" x="1220" y="400" width="340" height="730" rx="20" fill="#f6f3fa" stroke="#6b5a8e"/>
+  <text class="zone-name" x="1250" y="444">AI services</text>
+  <text class="zone-note" x="1250" y="474">All reached through OpenRouter</text>
+  <text class="sub" x="1250" y="546">They get only masked text,</text>
+  <text class="sub" x="1250" y="572">but masking can miss things.</text>
+  <text class="sub" x="1250" y="612">Some may store it or use it</text>
+  <text class="sub" x="1250" y="638">for training.</text>
+
+  <rect class="box" x="1290" y="776" width="240" height="92" rx="14"/>
+  <text class="name" x="1312" y="817">Jev (TypeSafe)</text>
+  <text class="sub" x="1312" y="847">Task and difficulty</text>
+
+  <rect class="box" x="1290" y="896" width="240" height="92" rx="14"/>
+  <text class="name" x="1312" y="937">Free AI models</text>
+  <text class="sub" x="1312" y="967">Answer the question</text>
+
+  <!-- Steps inside each zone -->
+  <path class="flow" d="M345 592V618" marker-end="url(#arrow)"/>
+  <path class="flow" d="M345 712V738" marker-end="url(#arrow)"/>
+  <path class="flow" d="M920 592V614" marker-end="url(#arrow)"/>
+  <path class="flow" d="M920 756V774" marker-end="url(#arrow)"/>
+  <path class="flow" d="M920 868V894" marker-end="url(#arrow)"/>
+
+  <!-- 3: payment to the chain -->
+  <path class="flow" d="M560 770H612V262" marker-end="url(#arrow)"/>
+  <text class="label" x="626" y="336">Hybrid-signed</text>
+  <text class="label" x="626" y="360">payment</text>
+
+  <!-- 4: browser to server -->
+  <path class="flow" d="M560 808H690V546H758" marker-end="url(#arrow)"/>
+  <circle class="num" cx="690" cy="680" r="17"/><text class="num-text" x="690" y="687">4</text>
+  <rect class="tag" x="476" y="841" width="272" height="30" rx="15"/><text class="label mid" x="612" y="862">Masked text + transaction ID</text>
+
+  <!-- 6: server reads the receipt -->
+  <path class="read" d="M1080 684H1116V262" marker-start="url(#arrow-read)"/>
+  <text class="label-read" x="1130" y="336">Server reads</text>
+  <text class="label-read" x="1130" y="360">the receipt</text>
+
+  <!-- The page reads the policy -->
+  <path class="read" d="M546 260V498" marker-end="url(#arrow-read)"/>
+  <text class="label-read end" x="532" y="336">Page compares its model;</text>
+  <text class="label-read end" x="532" y="360">a mismatch blocks sending</text>
+
+  <!-- The verify page reads the receipt -->
+  <path class="read" d="M130 1058H84V292" marker-start="url(#arrow-read)"/>
+  <text class="label-read" x="98" y="336">Verify page reads</text>
+  <text class="label-read" x="98" y="360">the receipt</text>
+
+  <!-- 7: Jev -->
+  <path class="flow" d="M1080 806H1288" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <rect class="tag" x="1122" y="766" width="126" height="30" rx="15"/><text class="label mid" x="1185" y="787">No file only</text>
+
+  <!-- 8: free models -->
+  <path class="flow" d="M1080 942H1288" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <rect class="tag" x="1120" y="902" width="130" height="30" rx="15"/><text class="label mid" x="1185" y="923">Masked chat</text>
+
+  <!-- 9: answer to the browser -->
+  <path class="flow" d="M760 926H562" marker-end="url(#arrow)"/>
+  <rect class="tag" x="586" y="886" width="148" height="30" rx="15"/><text class="label mid" x="660" y="907">Masked answer</text>
+
+  <!-- Key -->
+  <path class="flow" d="M44 1162H104" marker-end="url(#arrow)"/>
+  <text class="sub" x="118" y="1168">Payment or masked data</text>
+  <path class="read" d="M344 1162H404" marker-end="url(#arrow-read)"/>
+  <text class="sub" x="418" y="1168">Reading public data from QoreChain</text>
+  <rect class="pq" x="746" y="1148" width="44" height="28" rx="14"/>
+  <text class="sub" x="804" y="1168">Parts of the hybrid post-quantum signature</text>
+</svg>
